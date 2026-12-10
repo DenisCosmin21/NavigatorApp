@@ -139,3 +139,10 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 3. `assembleRelease` and a release-APK smoke test; real-device alarm test (screen off, battery saver).
 4. Restore or remove orphaned `RouteHistoryList` + `savedRoutes*` services; guest->cloud favorites migration.
 5. V2 (friends / live sharing) only after the above.
+
+---
+# Feature inventory (what the app has)
+
+**Pre-existing (before this session, from Denis/Eusebiu/Codex):** animated splash screen; dark-styled Google Map (`PROVIDER_GOOGLE`); live GPS via `useLiveLocation` with "locating" screen and GPS toast; speed badge (hidden below 2 km/h); compass button / map rotation from `expo-sensors` (`useMotionSensors`); destination search with Google Places autocomplete (native `PlacesModule`) and tap-on-map / POI selection; destination card + details sheet; favorites (local for guests, Realtime DB for signed-in users, deduplicated by 4-decimal coordinates); email/password auth screen (register, sign in, reset password, validation, Romanian error messages); account screen with opt-in cloud destination history; Firebase rules (RTDB + Firestore incl. friendships/live-sharing drafts for V2); `ArrivalService.kt` + `Alarms.tsx` (alarm code existed but was not reachable from the UI).
+
+**Added/fixed in this session:** Android debug build verified; startup crash fixed (`.env.local` loading in `babel.config.js`); alarm button + panel + radius circle mounted on the map; arrival-alarm crash fixed on Android 14+; in-app route preview restored (polyline, km/min badge, Start -> Google Maps, clear); history items reuse destination on the map; lint/test cleanup (0 lint errors, 2 Jest tests); this status document; `.gitignore` for local artifacts.
