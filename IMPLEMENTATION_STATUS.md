@@ -155,3 +155,9 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 **Alarm - fix made, built, NOT runtime-verified:** deleting the active alarm while it was ringing left the foreground service alive (the "active" pref is cleared on ring, so the UI did not know it was ringing). Added a `ringing` pref (set on ring, cleared in `onDestroy` / cancel) exposed through `status`, and `Alarms.tsx` falls back to it so the "Opreste alarma" card shows while ringing. Needs one manual check: let the alarm ring, open the panel, press "Opreste alarma".
 
 **Not done (no usage left / needs manual action):** Firebase auth / cloud favorites / history runtime check (needs an approved test account); speed/compass runtime check; release APK (`assembleRelease` not attempted). Checks run: `tsc --noEmit` OK, `assembleDebug` BUILD SUCCESSFUL, installed on emulator.
+
+## Update 2026-12-10 (session 2, later)
+- **Verified on emulator:** stopping an alarm while it rings (panel shows "Opreste alarma" via the new `ringing` pref; service stops, prefs cleared, no crash).
+- **Compass:** button renders on the map; no crash. Speed: not shown with emulator fixes (they carry no speed) - inconclusive, needs a real device or a GPX with speed.
+- **Release APK:** not built. `android/app/build.gradle` signs `release` with the debug keystore, so an APK would be installable but not publishable. A real keystore is needed for distribution.
+- **PR #2 has merge conflicts with `main`**; resolve before merging.
