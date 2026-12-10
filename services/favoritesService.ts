@@ -26,9 +26,7 @@ function sameLocation(
   );
 }
 
-async function readFavorites(): Promise<FavoriteLocation[]> {
-  const user = auth.currentUser;
-  if (user) return cloudFavorites(user.uid);
+async function readLocalFavorites(): Promise<FavoriteLocation[]> {
   const stored = await AsyncStorage.getItem(FAVORITES_KEY);
 
   if (!stored) {
@@ -53,6 +51,22 @@ async function readFavorites(): Promise<FavoriteLocation[]> {
   );
 }
 
+async function readFavorites(): Promise<FavoriteLocation[]> {
+  const user = auth.currentUser;
+  if (user) return cloudFavorites(user.uid);
+  return readLocalFavorites();
+}
+
+// Guest favorites are copied into the account on sign-in, then the local copy is cleared.
+async function migrateGuestFavorites(uid: string): Promise<void> {
+  const local = await readLocalFavorites();
+  if (local.length === 0) return;
+  for (const item of local) {
+    await changeFavorite(uid, item, item.name);
+  }
+  await AsyncStorage.removeItem(FAVORITES_KEY);
+}
+
 async function saveFavorites(
   favorites: FavoriteLocation[],
 ): Promise<void> {
@@ -64,6 +78,12 @@ async function saveFavorites(
 
 export async function loadFavorites(): Promise<LoadFavoritesResult> {
   try {
+    const user = auth.currentUser;
+    if (user) {
+      await migrateGuestFavorites(user.uid).catch(error =>
+        console.warn('Guest favorites migration:', error),
+      );
+    }
     return {
       favorites: await readFavorites(),
     };

@@ -181,3 +181,8 @@ Verified in-app on the emulator against local Firebase emulators (production unt
 - With "Salveaza destinatiile" on, pressing Start on a route writes `users/<uid>/routes/<id>` (name, destination, travelMode DRIVE, createdAt) - accepted by `database.rules.json`.
 - The entry shows in Account -> "Ultimele 20 de destinatii"; tapping it opens the destination on the map.
 Not verified: password reset, deletion of a history item, production Firebase (Email/Password provider + approved rules deploy). Emulator data is not persisted between runs.
+
+## Update 2026-12-10 (production Firebase, guest favorites)
+- **Deployed (approved by the owner):** `firebase deploy --only firestore:rules,database,auth` to `navigatorapp-eu-7c42-ff547` - Realtime Database rules, Firestore rules, Email/Password provider enabled. No data touched. Not yet tested against production from the app (only against emulators).
+- **Guest favorites -> account:** `services/favoritesService.ts` copies local guest favorites into the account on first load after sign-in (idempotent ids), then clears the local copy. Covered by `__tests__/favoritesMigration.test.ts` (jest 3/3); not yet exercised on an emulator/device. Note: on a shared device the next person to sign in inherits the guest list.
+- **Release APK:** signed with the debug keystore (see `android/app/build.gradle`); installable, not publishable. A real keystore is required for distribution.
