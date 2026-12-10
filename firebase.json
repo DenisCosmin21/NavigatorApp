@@ -1,0 +1,16 @@
+{
+  "database": {
+    "instance": "navigatorapp-eu-7c42-ff547-default-rtdb",
+    "rules": "database.rules.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
+  "firestore": {
+    "database": "(default)",
+    "location": "europe-west3",
+    "rules": "firestore.rules"
+  }
+}

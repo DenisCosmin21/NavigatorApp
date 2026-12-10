@@ -11,9 +11,21 @@ import {
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {GoogleMap} from './components/GoogleMap';
 import {AuthScreen} from './components/auth/AuthScreen';
+import {auth, saveProfile} from './services/firebase';
+import {onAuthStateChanged} from 'firebase/auth';
 import type {Destination} from './components/search/DestinationSearch';
 
 function App() {
+  const [uid, setUid] = useState<string | null>();
+  useEffect(() => onAuthStateChanged(auth, user => {
+    setUid(user?.uid ?? null);
+    if (user?.displayName && auth.currentUser?.uid === user.uid) {
+      saveProfile(user.uid, user.displayName.slice(0, 120)).catch(() =>
+        console.warn('Sincronizarea numelui a eșuat.'),
+      );
+    }
+    setDestination(null);
+  }), []);
   const [showAuth, setShowAuth] = useState(false);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [showSplash, setShowSplash] = useState(true);
@@ -96,10 +108,17 @@ function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       <View style={styles.root}>
-        {showAuth ? (
-          <AuthScreen onBack={() => setShowAuth(false)} />
+        {uid === undefined ? null : showAuth ? (
+          <AuthScreen
+            onBack={() => setShowAuth(false)}
+            onSelectDestination={selected => {
+              setDestination(selected);
+              setShowAuth(false);
+            }}
+          />
         ) : (
           <GoogleMap
+            key={uid ?? 'guest'}
             destination={destination}
             onDestinationChange={setDestination}
             onOpenAccount={() => setShowAuth(true)}

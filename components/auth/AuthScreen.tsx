@@ -15,15 +15,20 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile} from 'firebase/auth';
+import {auth, saveProfile} from '../../services/firebase';
+import {Account} from './Account';
+import type {Destination} from '../search/DestinationSearch';
 
 type AuthMode = 'login' | 'register';
 type Field = 'name' | 'email' | 'password' | 'confirm' | null;
 
 type AuthScreenProps = {
   onBack: () => void;
+  onSelectDestination?: (destination: Destination) => void;
 };
 
-export function AuthScreen({onBack}: AuthScreenProps) {
+export function AuthScreen({onBack, onSelectDestination}: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -32,6 +37,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState<Field>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const isRegister = mode === 'register';
 
@@ -116,7 +122,22 @@ export function AuthScreen({onBack}: AuthScreenProps) {
     setError('');
   };
 
-  const handleSubmit = () => {
+  const reset = async () => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Introdu adresa de email pentru resetare.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      Alert.alert('Resetare parolă', 'Dacă există un cont, vei primi un email cu instrucțiuni.');
+    } catch {
+      setError('Cererea nu a putut fi trimisă. Încearcă mai târziu.');
+    } finally {setBusy(false);}
+  };
+
+  const handleSubmit = async () => {
     setError('');
 
     if (isRegister && name.trim().length < 2) {
@@ -139,11 +160,38 @@ export function AuthScreen({onBack}: AuthScreenProps) {
       return;
     }
 
-    Alert.alert(
-      'Formular validat',
-      'Interfața este pregătită. Conturile reale vor fi conectate ulterior la autentificarea echipei.',
-    );
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (isRegister) {
+        const {user} = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        const displayName = name.trim().slice(0,120);
+        try {
+          await updateProfile(user, {displayName});
+          await saveProfile(user.uid, displayName);
+        } catch {
+          Alert.alert('Cont creat', 'Numele nu a putut fi sincronizat complet.');
+        }
+      } else {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+      }
+      onBack();
+    } catch (e) {
+      const code = (e as {code?: string}).code;
+      const messages: Record<string,string> = {
+        'auth/invalid-credential': 'Emailul sau parola sunt incorecte.',
+        'auth/email-already-in-use': 'Adresa este deja folosită. Încearcă să te conectezi.',
+        'auth/too-many-requests': 'Prea multe încercări. Revino mai târziu.',
+        'auth/network-request-failed': 'Verifică conexiunea la internet.',
+        'auth/weak-password': 'Alege o parolă mai puternică.',
+      };
+      setError(messages[code ?? ''] ?? 'Nu am putut finaliza cererea. Încearcă din nou.');
+    } finally {setBusy(false);}
   };
+
+  if (auth.currentUser && !busy) {
+    return <Account user={auth.currentUser} onBack={onBack} onSelectDestination={onSelectDestination} />;
+  }
 
   return (
     <SafeAreaView
@@ -201,6 +249,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
 
             <TouchableOpacity
               style={styles.backButton}
+              disabled={busy}
               onPress={onBack}
               accessibilityLabel="Înapoi la hartă">
 
@@ -431,6 +480,11 @@ export function AuthScreen({onBack}: AuthScreenProps) {
               </>
             )}
 
+            {!isRegister && (
+              <TouchableOpacity disabled={busy} onPress={reset} style={styles.switchButton}>
+                <Text style={styles.switchAccent}>Ai uitat parola?</Text>
+              </TouchableOpacity>
+            )}
             {error !== '' && (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>
@@ -441,11 +495,12 @@ export function AuthScreen({onBack}: AuthScreenProps) {
 
             <TouchableOpacity
               style={styles.submitButton}
+              disabled={busy}
               activeOpacity={0.85}
               onPress={handleSubmit}>
 
               <Text style={styles.submitText}>
-                {isRegister
+                {busy ? 'Se procesează…' : isRegister
                   ? 'Creează cont'
                   : 'Conectează-te'}
               </Text>

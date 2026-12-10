@@ -1,5 +1,6 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {auth, changeFavorite, cloudFavorites} from './firebase';
 
 export interface FavoriteLocation {
   id?: string;
@@ -26,6 +27,8 @@ function sameLocation(
 }
 
 async function readFavorites(): Promise<FavoriteLocation[]> {
+  const user = auth.currentUser;
+  if (user) return cloudFavorites(user.uid);
   const stored = await AsyncStorage.getItem(FAVORITES_KEY);
 
   if (!stored) {
@@ -88,6 +91,8 @@ export async function isFavorite(
 export async function addFavorite(
   location: FavoriteLocation,
 ): Promise<FavoriteLocation[]> {
+  const user = auth.currentUser;
+  if (user) return changeFavorite(user.uid, location, location.name);
   const favorites = await readFavorites();
 
   if (
@@ -107,6 +112,8 @@ export async function removeFavorite(
   latitude: number,
   longitude: number,
 ): Promise<FavoriteLocation[]> {
+  const user = auth.currentUser;
+  if (user) return changeFavorite(user.uid, {latitude, longitude});
   const favorites = await readFavorites();
 
   const updated = favorites.filter(

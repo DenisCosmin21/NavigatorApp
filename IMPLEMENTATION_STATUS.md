@@ -1,0 +1,110 @@
+# NavigatorApp — Implementation Status
+
+Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-location`, HEAD `a3396ea` + uncommitted work (nothing committed/pushed by Claude).
+
+## Environment (verified)
+- Repo/branch OK. Firebase CLI 15.39.0, project `navigatorapp-eu-7c42-ff547` is current. GitHub CLI is at `C:\Program Files\GitHub CLI\gh.exe` (not on PATH), logged in as Eusebiu12355, WRITE access to DenisCosmin21/NavigatorApp.
+- Android SDK: `C:\Users\fediu\AppData\Local\Android\Sdk` (`android/local.properties` correct). adb + emulator present. AVD: `Medium_Phone_API_37.0`.
+- JDK 23 + Gradle 9.4.1 wrapper: **works**, no JDK change needed. Set `ANDROID_HOME` to the SDK path before building.
+- First cold Gradle build ~20 min (native CMake for 4 ABIs); later builds are incremental.
+- Emulator: first launch hung "offline"; fixed by cold boot: `emulator -avd Medium_Phone_API_37.0 -no-snapshot -gpu swiftshader_indirect`.
+
+## Build
+- `npx tsc --noEmit`: passes (re-run after my edits).
+- `gradlew.bat assembleDebug`: **BUILD SUCCESSFUL** (20m32s).
+- APK: `android/app/build/outputs/apk/debug/app-debug.apk` (~167 MB, all ABIs).
+- It is a **debug build: needs Metro**. Run `npx react-native start` and `adb reverse tcp:8081 tcp:8081`. First bundle takes ~70 s on a cold cache; start the app only after `http://localhost:8081/status` answers, otherwise "Unable to load script". A standalone APK needs `assembleRelease` (not attempted).
+
+## Changes made this session
+1. `babel.config.js`: loads `EXPO_PUBLIC_*` from `.env.local`/`.env`. The React Native CLI does not load env files, so the Firebase key was `undefined` and the app crashed at startup with `auth/invalid-api-key`. (Restart Metro with `--reset-cache` after changing env.)
+2. `components/GoogleMap.tsx`: restored the in-app route preview that the merge had dropped (`fetchRoute` was imported but unused; "See Directions" jumped straight to Google Maps).
+   - "See Directions" now gets the API key from `PlacesModule.getApiKey`, calls `fetchRoute`, draws the polyline, fits the camera and shows the km/min badge.
+   - New **Start** button on the badge calls `openDirections` (Google Maps hand-off) and saves the destination to history; **✕** clears the route.
+   - Route errors show an alert instead of silently failing.
+
+## Verified on emulator (Android API 37, mocked GPS at Bucharest)
+- App starts and renders after the env fix (no crash).
+- Google Maps renders (dark style), blue current-location marker shows at the mocked position.
+- Places autocomplete returns results; selecting one places a marker and shows the destination card.
+- Tapping the map selects a point; destination card and details sheet open.
+- Details sheet (See Directions / Save to Favorites / Close) appears.
+
+## NOT working / blocker
+- **Route calculation fails: `Permission denied on the service`** from the Routes API (`routes.googleapis.com`). The Google Cloud project behind the Maps key probably does not have **Routes API** enabled, or the key's API restrictions exclude it. Needs the Google Cloud console (enable Routes API on the key's project / allow it in the key restrictions). Not changed by Claude. Until fixed, the preview, badge and Start button are **untested at runtime**.
+
+## Not yet tested
+- Location permission prompt flow (permissions were granted via adb; the in-app request was not observed).
+- Speed/compass/heading behaviour, route preview rendering, Start hand-off, favorites, history, auth screens, arrival alarms (Milestone 2), release build, real device.
+- `gradlew` warning noise: only deprecation/C++ warnings; no errors.
+
+## Housekeeping notes
+- Untracked/odd files in repo root: `NavigatorApp-fix.zip`, `NavigatorApp-integration-review.zip`, `apk-build.log` — left untouched.
+- Three overlapping geolocation libs (`expo-location`, `react-native-geolocation-service`, `@react-native-community/geolocation`) — consider consolidating.
+- The Firebase web API key was echoed once into this session's tool output by a script error (web keys are client identifiers, but restrict it in Google Cloud by package name/SHA).
+
+## Next steps
+1. User/Cloud: enable Routes API for the Maps key (or tell me and I will check with `gcloud`, if installed, after approval).
+2. Re-test See Directions → preview → Start on emulator.
+3. Verify permission prompt (revoke permission via `adb shell pm revoke`, relaunch).
+4. Milestone 2: arrival alarms (`components/Alarms.tsx`, `ArrivalService.kt`, Manifest).
+
+
+---
+# Milestone 2 — Arrival alarms (2026-12-10)
+
+## Changes
+1. `components/GoogleMap.tsx`: `Alarms.tsx` was never mounted. Added an alarm button (⏰, green dot while an alarm is active), the `Alarms` panel, and an amber radius `Circle` on the map for the active alarm or a saved alarm previewed with "Pe harta".
+2. `android/.../ArrivalService.kt`: **crash fix.** When the alarm fired, the service called `stopForeground()` then `startForeground()`; on Android 14+ a `location` FGS cannot be (re)started from the background -> `SecurityException`, service crashed and the alarm never rang. Now the foreground notification is updated in place with `NotificationManager.notify` (new `inForeground` flag), and the arrival notification replaces the tracking one.
+3. Debug APK rebuilt (1m17s incremental), BUILD SUCCESSFUL.
+
+## Verified on emulator (API 37, mocked GPS)
+- Alarm panel opens; default radius 5 km, presets 2/5/10/20, custom radius field; saved alarms listed and **persist across app restart**.
+- Arm: foreground service starts (type location, ongoing notification), state text shows live distance (3160 m); no trigger while outside the 2 km radius.
+- App sent to background, GPS moved to ~957 m from destination: **alarm fires**, notification "Te apropii de destinatie" with Opreste / Amana 2 min actions, alarm-stream ringtone starts, no crash.
+- Opreste action: service stops, ringtone stops, active alarm cleared.
+- Distance uses `Location.distanceBetween` (geodesic); fix must be fresh (<=20 s) and accuracy <= min(150 m, radius/2).
+- Fires once per arming (location updates removed after ring; auto-stops after 90 s).
+
+## Not verified
+- Amana 2 min (snooze) behaviour, "Pe harta" preview circle on screen, delete alarm, replace-active-alarm dialog.
+- In-app permission prompt flow (permissions were pre-granted by adb); denied/limited-permission paths.
+- Real device, Doze/battery optimisation, OEM background kill, screen-off for long periods, GPS-disabled path.
+
+## Known limitations (document for users)
+- Android 14+: a location foreground service can only be started while the app is visible. If the OS kills the service in the background, it cannot restart itself; the user must reopen the app and re-arm. `START_STICKY` restart from background is expected to fail; the code then stops with a message instead of crashing.
+- Foreground-only location permission is used (no ACCESS_BACKGROUND_LOCATION); this is sufficient while the foreground service runs but is not a guarantee against battery savers / force-stop.
+- Distance is straight-line, not road distance.
+- UI strings are Romanian only.
+
+## Next
+- Milestone 3: Firebase auth/favorites/history verification (needs Routes API fix separately for route preview).
+
+
+---
+# Milestone 3 — Firebase / favorites / history (2026-12-10)
+
+## Changes
+- `services/firebase.ts` `recentDestinations` now returns coordinates (validated); `components/auth/Account.tsx` history items are tappable and open the destination on the map (`onSelectDestination` wired through `AuthScreen` -> `App.tsx`). This was the missing "reuse destinations" requirement.
+
+## Verified
+- `tsc --noEmit` passes.
+- Firebase rules: `firebase deploy --only firestore:rules,database --dry-run` -> both **valid/compile**. **Nothing was deployed**; whether the live rules equal the local files is unknown (deploy needs owner approval).
+- Guest favorites on emulator: saved favorites list displays and **persists across app restart**.
+- Code review of auth: email/password validation, Firebase error mapping, AsyncStorage persistence (`getReactNativePersistence`), sign-out, password reset present. API key comes from `EXPO_PUBLIC_FIREBASE_API_KEY` (.env.local, git-ignored).
+
+## Not verified (needs a test account; Claude did not create accounts in the real Firebase project without approval)
+- Register / sign in / sign out / session persistence at runtime; cloud favorites; history opt-in switch, list, delete, tap-to-open.
+- Firebase Auth "Email/Password" provider must be enabled in the console and Realtime Database + rules deployed for cloud features to work.
+
+## Known gaps / notes
+- Guest (local) favorites are not migrated to the cloud on first sign-in; signed-in users see only cloud favorites.
+- `components/RouteHistoryList.tsx` + `services/savedRoutes*.ts` (older local route-history / Denis API) are **not mounted anywhere** after the modularisation merge; only the Account history (cloud, opt-in) is live. Decide whether to restore it.
+- Route preview still blocked by Routes API permission (see Milestone 1).
+
+## Next (for Claude or Codex)
+1. Enable Routes API for the Maps key, re-test See Directions -> preview -> Start.
+2. Create a test account (approved by owner) and verify auth, cloud favorites, history end to end.
+3. Deploy rules only with owner approval (`firebase deploy --only firestore:rules,database`).
+4. Decide on RouteHistoryList restoration and guest->cloud favorites migration.
+5. `assembleRelease` + standalone APK test; real-device checks (permissions prompt, alarm in Doze).
+6. Milestone 5 (friends / live sharing, rules already drafted in firestore.rules).

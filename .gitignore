@@ -78,3 +78,16 @@ yarn-error.log
 .expo
 dist/
 web-build/
+.env*
+!.env.example
+firebase-debug*.log
+.firebase/
+
+# Local artifacts
+*.zip
+*.log
+*.before-*
+.codex/
+.mcp.json
+android/.gradle/
+android/app/.cxx/
