@@ -168,3 +168,9 @@ Production Firebase was NOT touched (no account created, no rules deployed). Add
 - **Not verified in-app:** route history write (needs a route, blocked by Routes API; also opt-in per user in Account). The payload built in `rememberDestination` was checked by reading it against the history rules (fields match), not executed.
 - **Not verified:** sign-in after sign-out, password reset, sign-out; production auth/rules (needs Email/Password provider enabled and an approved rules deploy).
 - **Known gap confirmed:** guest favorites (5) are not shown/migrated after sign-in.
+
+## Update 2026-12-10 (Routes API resolved)
+- **Cause:** the Maps key used by the app (`GOOGLE_MAPS_API_KEY` in `~/.gradle/gradle.properties`) does not belong to project `navigatorapp-eu-7c42-ff547` (its Credentials page only lists the auto-created Firebase browser key), so Routes API enabled there never applied to it.
+- **Fix:** `components/GoogleMap.tsx` now prefers `EXPO_PUBLIC_ROUTES_API_KEY` (from `.env.local`, gitignored) and falls back to the Maps key. The dedicated key is restricted to Routes API only, no application restriction (it is shipped inside the JS bundle: acceptable for V1, move calls behind a backend before production).
+- **Verified:** direct `computeRoutes` call -> HTTP 200; on the emulator "See Directions" draws the route polyline and shows "1.2 km · 5 min" with the Start button. Metro must be restarted with `--reset-cache` after changing `.env.local`.
+- **Still open:** route history write (now testable: needs an account + history opt-in), Firebase production setup, release keystore, PR #2 conflicts.

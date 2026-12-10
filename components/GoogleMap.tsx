@@ -244,7 +244,10 @@ export function GoogleMap({
     setRouteLoading(true);
 
     try {
-      const apiKey = await PlacesModule?.getApiKey?.();
+      // A dedicated Routes key (EXPO_PUBLIC_ROUTES_API_KEY in .env.local) wins; otherwise the Maps key.
+      const apiKey =
+        process.env.EXPO_PUBLIC_ROUTES_API_KEY ||
+        (await PlacesModule?.getApiKey?.());
       if (!apiKey) {
         throw new Error('Cheia Google Maps lipsește.');
       }
