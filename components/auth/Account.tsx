@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {signOut, type User} from 'firebase/auth';
 import {auth, historyKey, recentDestinations, forgetDestination} from '../../services/firebase';
 import type {Destination} from '../search/DestinationSearch';
+import {Friends} from '../social/Friends';
 
 export function Account({user, onBack, onSelectDestination}: {user: User; onBack: () => void; onSelectDestination?: (destination: Destination) => void}) {
   const [enabled, setEnabled] = useState(false);
@@ -45,6 +46,7 @@ export function Account({user, onBack, onSelectDestination}: {user: User; onBack
           .catch(() => Alert.alert('Istoric','Ștergerea a eșuat.'))},
       ])}><Text style={s.link}>Șterge</Text></TouchableOpacity>
     </View>)}
+    <Friends uid={uid} defaultName={user.displayName || ''} />
     <TouchableOpacity style={s.button} onPress={() => signOut(auth).then(onBack).catch(() => Alert.alert('Cont','Deconectarea a eșuat.'))}>
       <Text style={s.logout}>Deconectează-te</Text>
     </TouchableOpacity>
