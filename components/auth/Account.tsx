@@ -36,7 +36,7 @@ export function Account({user, onBack, onSelectDestination}: {user: User; onBack
     {!!items.length && <Text style={s.note}>Atinge o destinație ca să o deschizi pe hartă.</Text>}
     {!items.length && <Text style={s.note}>{status}</Text>}
     {items.map(item => <View key={item.id} style={s.row}>
-      <TouchableOpacity style={{flex: 1}} accessibilityRole="button" accessibilityLabel={'Mergi la ' + item.name} onPress={() => onSelectDestination?.({id: 'history-' + item.id, name: item.name, latitude: item.latitude, longitude: item.longitude})}>
+      <TouchableOpacity style={s.itemButton} accessibilityRole="button" accessibilityLabel={'Mergi la ' + item.name} onPress={() => onSelectDestination?.({id: 'history-' + item.id, name: item.name, latitude: item.latitude, longitude: item.longitude})}>
         <Text style={s.label}>{item.name}</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => Alert.alert('Ștergi destinația?', item.name, [
@@ -57,6 +57,7 @@ const s = StyleSheet.create({
   link:{fontSize:16,color:'#75C9FF',paddingVertical:12,fontWeight:'700'},
   note:{color:'#BCCDE4',fontSize:15,lineHeight:22,marginVertical:6},
   row:{flexDirection:'row',alignItems:'center',marginTop:14,borderBottomWidth:1,borderColor:'#233A55',paddingVertical:8},
+  itemButton:{flex:1},
   label:{flex:1,color:'white',fontSize:16,paddingRight:12},
   button:{backgroundColor:'#146BE6',borderRadius:15,padding:17,marginTop:36},
   logout:{textAlign:'center',color:'white',fontWeight:'700',fontSize:16},

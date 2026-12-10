@@ -108,3 +108,34 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 4. Decide on RouteHistoryList restoration and guest->cloud favorites migration.
 5. `assembleRelease` + standalone APK test; real-device checks (permissions prompt, alarm in Doze).
 6. Milestone 5 (friends / live sharing, rules already drafted in firestore.rules).
+
+---
+# Milestone 4 — Stabilisation (2026-12-10)
+
+## Results
+- `npx tsc --noEmit`: pass. `npx eslint .`: **0 errors**, 26 warnings (style only). `npx jest`: **2/2 pass** (App smoke test with mocked Firebase/GoogleMap/AuthScreen; polyline round-trip test).
+- Fixed lint errors: unused `setFocusSearch`, missing `setGpsToast` hook dependency, inline style in Account, intentional ref-counter cleanup in `usePlaceSearch` (documented with eslint-disable).
+- Debug APK (built after the ArrivalService fix, native code unchanged since): `android/app/build/outputs/apk/debug/app-debug.apk` (~167 MB). Needs Metro (`npx react-native start`, `adb reverse tcp:8081 tcp:8081`).
+- Smoke run after final edits: app launches, no FATAL / ReactNativeJS errors in logcat.
+
+## Feature status summary
+| Area | Status |
+|---|---|
+| Android debug build, startup | Verified (emulator) |
+| Google Maps render, location marker (mock GPS) | Verified |
+| Places search + destination selection (search & map tap) | Verified |
+| Route preview / Start hand-off | Implemented, **blocked**: Routes API permission denied (Google Cloud) |
+| Arrival alarm: arm, background trigger, notification, stop, radius | Verified (emulator) |
+| Alarm snooze/delete/preview circle | Implemented, untested |
+| Guest favorites persist | Verified |
+| Firebase auth, cloud favorites, history | Code-reviewed + rules dry-run valid; **runtime unverified** (needs test account) |
+| Speed (>=2 km/h), compass/heading | Implemented, untested at runtime |
+| Release APK | Not built |
+| Real device, Doze/battery | Not tested |
+
+## Remaining for a true V1
+1. Enable Routes API for the Maps key (Google Cloud console) and re-test route preview.
+2. Owner-approved test account to verify auth/cloud favorites/history; enable Email/Password provider; deploy rules (owner approval).
+3. `assembleRelease` and a release-APK smoke test; real-device alarm test (screen off, battery saver).
+4. Restore or remove orphaned `RouteHistoryList` + `savedRoutes*` services; guest->cloud favorites migration.
+5. V2 (friends / live sharing) only after the above.

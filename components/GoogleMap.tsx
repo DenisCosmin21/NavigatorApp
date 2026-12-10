@@ -86,8 +86,7 @@ export function GoogleMap({
   const [searchKey, setSearchKey] =
     useState(0);
 
-  const [focusSearch, setFocusSearch] =
-    useState(0);
+  const [focusSearch] = useState(0);
 
   const {favorites, favoritesLoading, isFavorite, toggleFavorite} =
     useFavoriteLocations();
@@ -157,7 +156,7 @@ export function GoogleMap({
     });
 
     return () => sequence.stop();
-  }, [gpsToast, toastOpacity, toastY]);
+  }, [gpsToast, setGpsToast, toastOpacity, toastY]);
 
 
 
