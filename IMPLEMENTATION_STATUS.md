@@ -174,3 +174,10 @@ Production Firebase was NOT touched (no account created, no rules deployed). Add
 - **Fix:** `components/GoogleMap.tsx` now prefers `EXPO_PUBLIC_ROUTES_API_KEY` (from `.env.local`, gitignored) and falls back to the Maps key. The dedicated key is restricted to Routes API only, no application restriction (it is shipped inside the JS bundle: acceptable for V1, move calls behind a backend before production).
 - **Verified:** direct `computeRoutes` call -> HTTP 200; on the emulator "See Directions" draws the route polyline and shows "1.2 km · 5 min" with the Start button. Metro must be restarted with `--reset-cache` after changing `.env.local`.
 - **Still open:** route history write (now testable: needs an account + history opt-in), Firebase production setup, release keystore, PR #2 conflicts.
+
+## Update 2026-12-10 (route history + auth cycle, Firebase emulators)
+Verified in-app on the emulator against local Firebase emulators (production untouched):
+- Sign-up, sign-out, sign-in again with the same account.
+- With "Salveaza destinatiile" on, pressing Start on a route writes `users/<uid>/routes/<id>` (name, destination, travelMode DRIVE, createdAt) - accepted by `database.rules.json`.
+- The entry shows in Account -> "Ultimele 20 de destinatii"; tapping it opens the destination on the map.
+Not verified: password reset, deletion of a history item, production Firebase (Email/Password provider + approved rules deploy). Emulator data is not persisted between runs.
