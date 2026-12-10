@@ -139,6 +139,15 @@
           ".validate": false
         }
       }
+    },
+    "sent": {
+      "$from": {
+        ".read": "auth != null && auth.uid === $from",
+        "$to": {
+          ".write": "auth != null && ((auth.uid === $from && newData.exists() && newData.parent().parent().parent().child('requests').child($to).child($from).exists()) || (!newData.exists() && (auth.uid === $from || auth.uid === $to)))",
+          ".validate": "newData.val() === true"
+        }
+      }
     }
   }
 }

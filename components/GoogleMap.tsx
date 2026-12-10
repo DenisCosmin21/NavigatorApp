@@ -519,10 +519,15 @@ export function GoogleMap({
         <TouchableOpacity
           style={styles.accountButton}
           onPress={onOpenAccount}
-          accessibilityLabel="Contul meu">
+          accessibilityLabel={liveSharing.requestCount > 0 ? `Contul meu, ${liveSharing.requestCount} cereri de prietenie` : 'Contul meu'}>
 
           <View style={styles.avatarHead} />
           <View style={styles.avatarBody} />
+          {liveSharing.requestCount > 0 && (
+            <View style={[styles.favoriteCountBadge, styles.requestBadge]}>
+              <Text style={styles.favoriteCountText}>{liveSharing.requestCount}</Text>
+            </View>
+          )}
 
         </TouchableOpacity>
       </View>
@@ -1138,4 +1143,5 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   routeBadgeText: {color: '#FFFFFF', fontSize: 13, fontWeight: '700'},
+  requestBadge: {backgroundColor: '#E5484D', top: -4, right: -4},
 });

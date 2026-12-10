@@ -1,4 +1,4 @@
-# NavigatorApp — Implementation Status
+﻿# NavigatorApp â€” Implementation Status
 
 Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-location`, HEAD `a3396ea` + uncommitted work (nothing committed/pushed by Claude).
 
@@ -19,7 +19,7 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 1. `babel.config.js`: loads `EXPO_PUBLIC_*` from `.env.local`/`.env`. The React Native CLI does not load env files, so the Firebase key was `undefined` and the app crashed at startup with `auth/invalid-api-key`. (Restart Metro with `--reset-cache` after changing env.)
 2. `components/GoogleMap.tsx`: restored the in-app route preview that the merge had dropped (`fetchRoute` was imported but unused; "See Directions" jumped straight to Google Maps).
    - "See Directions" now gets the API key from `PlacesModule.getApiKey`, calls `fetchRoute`, draws the polyline, fits the camera and shows the km/min badge.
-   - New **Start** button on the badge calls `openDirections` (Google Maps hand-off) and saves the destination to history; **✕** clears the route.
+   - New **Start** button on the badge calls `openDirections` (Google Maps hand-off) and saves the destination to history; **âœ•** clears the route.
    - Route errors show an alert instead of silently failing.
 
 ## Verified on emulator (Android API 37, mocked GPS at Bucharest)
@@ -38,22 +38,22 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 - `gradlew` warning noise: only deprecation/C++ warnings; no errors.
 
 ## Housekeeping notes
-- Untracked/odd files in repo root: `NavigatorApp-fix.zip`, `NavigatorApp-integration-review.zip`, `apk-build.log` — left untouched.
-- Three overlapping geolocation libs (`expo-location`, `react-native-geolocation-service`, `@react-native-community/geolocation`) — consider consolidating.
+- Untracked/odd files in repo root: `NavigatorApp-fix.zip`, `NavigatorApp-integration-review.zip`, `apk-build.log` â€” left untouched.
+- Three overlapping geolocation libs (`expo-location`, `react-native-geolocation-service`, `@react-native-community/geolocation`) â€” consider consolidating.
 - The Firebase web API key was echoed once into this session's tool output by a script error (web keys are client identifiers, but restrict it in Google Cloud by package name/SHA).
 
 ## Next steps
 1. User/Cloud: enable Routes API for the Maps key (or tell me and I will check with `gcloud`, if installed, after approval).
-2. Re-test See Directions → preview → Start on emulator.
+2. Re-test See Directions â†’ preview â†’ Start on emulator.
 3. Verify permission prompt (revoke permission via `adb shell pm revoke`, relaunch).
 4. Milestone 2: arrival alarms (`components/Alarms.tsx`, `ArrivalService.kt`, Manifest).
 
 
 ---
-# Milestone 2 — Arrival alarms (2026-12-10)
+# Milestone 2 â€” Arrival alarms (2026-12-10)
 
 ## Changes
-1. `components/GoogleMap.tsx`: `Alarms.tsx` was never mounted. Added an alarm button (⏰, green dot while an alarm is active), the `Alarms` panel, and an amber radius `Circle` on the map for the active alarm or a saved alarm previewed with "Pe harta".
+1. `components/GoogleMap.tsx`: `Alarms.tsx` was never mounted. Added an alarm button (â°, green dot while an alarm is active), the `Alarms` panel, and an amber radius `Circle` on the map for the active alarm or a saved alarm previewed with "Pe harta".
 2. `android/.../ArrivalService.kt`: **crash fix.** When the alarm fired, the service called `stopForeground()` then `startForeground()`; on Android 14+ a `location` FGS cannot be (re)started from the background -> `SecurityException`, service crashed and the alarm never rang. Now the foreground notification is updated in place with `NotificationManager.notify` (new `inForeground` flag), and the arrival notification replaces the tracking one.
 3. Debug APK rebuilt (1m17s incremental), BUILD SUCCESSFUL.
 
@@ -81,7 +81,7 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 
 
 ---
-# Milestone 3 — Firebase / favorites / history (2026-12-10)
+# Milestone 3 â€” Firebase / favorites / history (2026-12-10)
 
 ## Changes
 - `services/firebase.ts` `recentDestinations` now returns coordinates (validated); `components/auth/Account.tsx` history items are tappable and open the destination on the map (`onSelectDestination` wired through `AuthScreen` -> `App.tsx`). This was the missing "reuse destinations" requirement.
@@ -110,7 +110,7 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 6. Milestone 5 (friends / live sharing, rules already drafted in firestore.rules).
 
 ---
-# Milestone 4 — Stabilisation (2026-12-10)
+# Milestone 4 â€” Stabilisation (2026-12-10)
 
 ## Results
 - `npx tsc --noEmit`: pass. `npx eslint .`: **0 errors**, 26 warnings (style only). `npx jest`: **2/2 pass** (App smoke test with mocked Firebase/GoogleMap/AuthScreen; polyline round-trip test).
@@ -172,7 +172,7 @@ Production Firebase was NOT touched (no account created, no rules deployed). Add
 ## Update 2026-12-10 (Routes API resolved)
 - **Cause:** the Maps key used by the app (`GOOGLE_MAPS_API_KEY` in `~/.gradle/gradle.properties`) does not belong to project `navigatorapp-eu-7c42-ff547` (its Credentials page only lists the auto-created Firebase browser key), so Routes API enabled there never applied to it.
 - **Fix:** `components/GoogleMap.tsx` now prefers `EXPO_PUBLIC_ROUTES_API_KEY` (from `.env.local`, gitignored) and falls back to the Maps key. The dedicated key is restricted to Routes API only, no application restriction (it is shipped inside the JS bundle: acceptable for V1, move calls behind a backend before production).
-- **Verified:** direct `computeRoutes` call -> HTTP 200; on the emulator "See Directions" draws the route polyline and shows "1.2 km · 5 min" with the Start button. Metro must be restarted with `--reset-cache` after changing `.env.local`.
+- **Verified:** direct `computeRoutes` call -> HTTP 200; on the emulator "See Directions" draws the route polyline and shows "1.2 km Â· 5 min" with the Start button. Metro must be restarted with `--reset-cache` after changing `.env.local`.
 - **Still open:** route history write (now testable: needs an account + history opt-in), Firebase production setup, release keystore, PR #2 conflicts.
 
 ## Update 2026-12-10 (route history + auth cycle, Firebase emulators)
@@ -190,6 +190,7 @@ Not verified: password reset, deletion of a history item, production Firebase (E
 ## V2 (local branch `v2-friends-live`, not pushed)
 Friends + live location, built on Realtime Database. Rules are NOT deployed to production yet.
 - **Data / rules:** `usernames/<name> -> uid` (unique, exact lookup only, immutable), `people/<uid>` (username, displayName), `requests/<to>/<from>`, `friends/<uid>/<friend>` (only via an existing request), `live/<uid>` (owner writes, friends read, `until` max 1h). `scripts/test-v2-rules.mjs` -> 24/24 on the emulator.
-- **App:** `services/social.ts` (data layer), `components/social/Friends.tsx` (Account -> Prieteni: pick username, add by username, accept/decline, remove), `components/map/useLiveSharing.ts` + map button with people icon (share for 1h with confirmation, stop with remaining time, friends as violet markers with "@user � acum X min"; writes throttled to 10 s; stops on unmount and after 1h).
+- **App:** `services/social.ts` (data layer), `components/social/Friends.tsx` (Account -> Prieteni: pick username, add by username, accept/decline, remove), `components/map/useLiveSharing.ts` + map button with people icon (share for 1h with confirmation, stop with remaining time, friends as violet markers with "@user · acum X min"; writes throttled to 10 s; stops on unmount and after 1h).
 - **Verified on the Android emulator against Firebase emulators** (second user driven by `scripts/v2-friend-bot.mjs`): taken-username error, claim username, send request, friend accepted -> list updates live, friend marker on the map + count badge, start sharing writes `live/<uid>`, stop removes it. Guest favorites migration also confirmed at runtime (5 favorites copied into the account).
-- **Not done / limits:** foreground-only sharing (closing the app leaves the last point until `until` expires; clients hide expired points); no push notifications for requests; no outgoing-request list or cancel; no username change; production deploy of the new rules pending approval.
+- **Completed V2 (sent requests):** new `sent/<from>/<to>` index (rules: only alongside a real request, readable only by the sender; rules test now 29 checks, all pass). Account shows "Cereri trimise" with "În așteptare" + "Anulează"; adding someone who already asked you accepts automatically; accept/decline/cancel clear both sides atomically. Red badge with the number of incoming requests on the map profile button. Verified on the emulator: badge appears live, sent list, cancel removes request + index, mutual add makes both friends and clears the badge.
+- **Not done / limits:** foreground-only sharing (closing the app leaves the last point until `until` expires; clients hide expired points); no push notifications for requests; no username change; production deploy of the new rules pending approval.

@@ -62,7 +62,7 @@ export async function findByUsername(rawUsername: string): Promise<Person | null
   return snapshot.exists() ? getPerson(snapshot.val()) : null;
 }
 
-export type RequestResult = 'sent' | 'not_found' | 'self' | 'already_friends' | 'error';
+export type RequestResult = 'sent' | 'accepted' | 'not_found' | 'self' | 'already_friends' | 'error';
 
 export async function sendFriendRequest(myUid: string, rawUsername: string): Promise<RequestResult> {
   const person = await findByUsername(rawUsername);
@@ -71,7 +71,16 @@ export async function sendFriendRequest(myUid: string, rawUsername: string): Pro
   const friend = await get(ref(db, `friends/${myUid}/${person.uid}`));
   if (friend.exists()) return 'already_friends';
   try {
-    await set(ref(db, `requests/${person.uid}/${myUid}`), {createdAt: serverTimestamp()});
+    // They already asked me: accept instead of sending a second request.
+    const incoming = await get(ref(db, `requests/${myUid}/${person.uid}`));
+    if (incoming.exists()) {
+      await acceptFriendRequest(myUid, person.uid);
+      return 'accepted';
+    }
+    await update(ref(db), {
+      [`requests/${person.uid}/${myUid}`]: {createdAt: serverTimestamp()},
+      [`sent/${myUid}/${person.uid}`]: true,
+    });
     return 'sent';
   } catch {
     return 'error';
@@ -83,11 +92,22 @@ export function acceptFriendRequest(myUid: string, fromUid: string) {
     [`friends/${myUid}/${fromUid}`]: true,
     [`friends/${fromUid}/${myUid}`]: true,
     [`requests/${myUid}/${fromUid}`]: null,
+    [`sent/${fromUid}/${myUid}`]: null,
   });
 }
 
 export function declineFriendRequest(myUid: string, fromUid: string) {
-  return remove(ref(db, `requests/${myUid}/${fromUid}`));
+  return update(ref(db), {
+    [`requests/${myUid}/${fromUid}`]: null,
+    [`sent/${fromUid}/${myUid}`]: null,
+  });
+}
+
+export function cancelFriendRequest(myUid: string, toUid: string) {
+  return update(ref(db), {
+    [`requests/${toUid}/${myUid}`]: null,
+    [`sent/${myUid}/${toUid}`]: null,
+  });
 }
 
 export function removeFriend(myUid: string, friendUid: string) {
@@ -107,6 +127,22 @@ export function watchRequests(myUid: string, onChange: (people: Person[]) => voi
   return onValue(ref(db, 'requests/' + myUid), snapshot => {
     peopleFor(Object.keys(snapshot.val() ?? {})).then(onChange).catch(() => onChange([]));
   });
+}
+
+/** Live list of requests I sent that are still pending. */
+export function watchSentRequests(myUid: string, onChange: (people: Person[]) => void) {
+  return onValue(ref(db, 'sent/' + myUid), snapshot => {
+    peopleFor(Object.keys(snapshot.val() ?? {})).then(onChange).catch(() => onChange([]));
+  });
+}
+
+/** Live count of incoming friend requests (no profile lookups). */
+export function watchRequestCount(myUid: string, onChange: (count: number) => void) {
+  return onValue(
+    ref(db, 'requests/' + myUid),
+    snapshot => onChange(Object.keys(snapshot.val() ?? {}).length),
+    () => onChange(0),
+  );
 }
 
 /** Live list of friends. Returns an unsubscribe function. */

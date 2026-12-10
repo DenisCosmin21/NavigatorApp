@@ -4,6 +4,7 @@ import {ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity,
 
 import {
   acceptFriendRequest,
+  cancelFriendRequest,
   claimUsername,
   declineFriendRequest,
   getPerson,
@@ -11,11 +12,13 @@ import {
   sendFriendRequest,
   watchFriends,
   watchRequests,
+  watchSentRequests,
   type Person,
 } from '../../services/social';
 
 const REQUEST_MESSAGES: Record<string, string> = {
   sent: 'Cererea a fost trimisă.',
+  accepted: 'Aveai deja o cerere de la acest utilizator: acum sunteți prieteni.',
   not_found: 'Nu există niciun utilizator cu acest username.',
   self: 'Acesta este username-ul tău.',
   already_friends: 'Sunteți deja prieteni.',
@@ -30,6 +33,7 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
   const [message, setMessage] = useState('');
   const [requests, setRequests] = useState<Person[]>([]);
   const [friends, setFriends] = useState<Person[]>([]);
+  const [sent, setSent] = useState<Person[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -49,9 +53,11 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
     if (!me) return;
     const stopRequests = watchRequests(uid, setRequests);
     const stopFriends = watchFriends(uid, setFriends);
+    const stopSent = watchSentRequests(uid, setSent);
     return () => {
       stopRequests();
       stopFriends();
+      stopSent();
     };
   }, [uid, me]);
 
@@ -75,7 +81,7 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
     setBusy(true);
     const result = await sendFriendRequest(uid, friendInput);
     setMessage(REQUEST_MESSAGES[result]);
-    if (result === 'sent') setFriendInput('');
+    if (result === 'sent' || result === 'accepted') setFriendInput('');
     setBusy(false);
   };
 
@@ -146,6 +152,19 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
         </View>
       ))}
 
+      {!!sent.length && <Text style={s.subheading}>Cereri trimise</Text>}
+      {sent.map(person => (
+        <View key={person.uid} style={s.row}>
+          <Text style={s.label}>
+            {person.displayName} <Text style={s.handle}>@{person.username}</Text>
+          </Text>
+          <Text style={s.pending}>În așteptare</Text>
+          <TouchableOpacity onPress={() => guard(cancelFriendRequest(uid, person.uid), 'Anularea a eșuat.')}>
+            <Text style={s.muted}>Anulează</Text>
+          </TouchableOpacity>
+        </View>
+      ))}
+
       <Text style={s.subheading}>Prietenii mei</Text>
       {!friends.length && <Text style={s.note}>Nu ai încă prieteni adăugați.</Text>}
       {friends.map(person => (
@@ -205,4 +224,5 @@ const s = StyleSheet.create({
   handle: {color: '#8FA6C4', fontSize: 14},
   link: {fontSize: 15, color: '#75C9FF', fontWeight: '700'},
   muted: {fontSize: 15, color: '#8FA6C4', fontWeight: '600'},
+  pending: {fontSize: 13, color: '#FFD27A'},
 });

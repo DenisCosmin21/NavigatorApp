@@ -9,6 +9,7 @@ import {
   stopSharing,
   watchFriendLocations,
   watchFriends,
+  watchRequestCount,
   type FriendLocation,
   type Person,
 } from '../../services/social';
@@ -21,6 +22,7 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   const [hasUsername, setHasUsername] = useState(false);
   const [friends, setFriends] = useState<Person[]>([]);
   const [friendLocations, setFriendLocations] = useState<FriendLocation[]>([]);
+  const [requestCount, setRequestCount] = useState(0);
   const [until, setUntil] = useState<number | null>(null);
   const lastWriteRef = useRef(0);
 
@@ -35,9 +37,13 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     const stop = watchFriends(uid, list => {
       if (active) setFriends(list);
     });
+    const stopCount = watchRequestCount(uid, count => {
+      if (active) setRequestCount(count);
+    });
     return () => {
       active = false;
       stop();
+      stopCount();
     };
   }, [uid]);
 
@@ -90,5 +96,6 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     start,
     stop,
     friendLocations,
+    requestCount: uid ? requestCount : 0,
   };
 }
