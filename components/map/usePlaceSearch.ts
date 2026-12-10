@@ -28,6 +28,8 @@ export function usePlaceSearch() {
 
     return () => {
       mountedRef.current = false;
+      // Intentional: bump the counter to invalidate in-flight requests.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       requestRef.current++;
 
       if (timerRef.current !== null) {

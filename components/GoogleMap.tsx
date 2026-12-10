@@ -1,5 +1,6 @@
 
 import {openDirections} from '../services/navigationService';
+import {auth, rememberDestination} from '../services/firebase';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Alert,
@@ -10,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import MapView, {Marker, Polyline, PROVIDER_GOOGLE} from 'react-native-maps';
+import MapView, {Circle, Marker, Polyline, PROVIDER_GOOGLE} from 'react-native-maps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
 import {LocatingScreen} from './map/LocatingScreen';
@@ -20,6 +21,7 @@ import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
 import {LocationDetails} from './LocationDetails';
 import {FavoritesList} from './FavoritesList';
+import {Alarms, useAlarm, type Alarm} from './Alarms';
 import {fetchRoute, type RouteData} from '../services/directionsService';
 import type {FavoriteLocation} from '../services/favoritesService';
 import {
@@ -84,12 +86,15 @@ export function GoogleMap({
   const [searchKey, setSearchKey] =
     useState(0);
 
-  const [focusSearch, setFocusSearch] =
-    useState(0);
+  const [focusSearch] = useState(0);
 
   const {favorites, favoritesLoading, isFavorite, toggleFavorite} =
     useFavoriteLocations();
   const [favoritesListVisible, setFavoritesListVisible] = useState(false);
+  const [alarmsVisible, setAlarmsVisible] = useState(false);
+  const [previewAlarm, setPreviewAlarm] = useState<Alarm | null>(null);
+  const activeAlarm = useAlarm();
+  const shownAlarm = previewAlarm ?? activeAlarm;
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [route, setRoute] = useState<RouteData | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
@@ -151,7 +156,7 @@ export function GoogleMap({
     });
 
     return () => sequence.stop();
-  }, [gpsToast, toastOpacity, toastY]);
+  }, [gpsToast, setGpsToast, toastOpacity, toastY]);
 
 
 
@@ -161,6 +166,7 @@ export function GoogleMap({
     followLocationRef.current = false;
 
     onDestinationChange(next);
+    setPreviewAlarm(null);
     setRoute(null);
     setDetailsVisible(false);
 
@@ -180,6 +186,7 @@ export function GoogleMap({
 
   const clearDestination = () => {
     onDestinationChange(null);
+    setPreviewAlarm(null);
     setRoute(null);
     setDetailsVisible(false);
 
@@ -224,6 +231,7 @@ export function GoogleMap({
     setDetailsVisible(true);
   };
 
+  // Step 1: compute the route and preview it on the map.
   const handleGetDirections = async () => {
     if (!destination || !lastLocationRef.current) {
       Alert.alert(
@@ -236,27 +244,68 @@ export function GoogleMap({
     setRouteLoading(true);
 
     try {
-      await openDirections(
+      // A dedicated Routes key (EXPO_PUBLIC_ROUTES_API_KEY in .env.local) wins; otherwise the Maps key.
+      const apiKey =
+        process.env.EXPO_PUBLIC_ROUTES_API_KEY ||
+        (await PlacesModule?.getApiKey?.());
+      if (!apiKey) {
+        throw new Error('Cheia Google Maps lipsește.');
+      }
+
+      const routeData = await fetchRoute(
         lastLocationRef.current,
         {
           latitude: destination.latitude,
           longitude: destination.longitude,
         },
+        apiKey,
       );
 
+      followLocationRef.current = false;
+      setRoute(routeData);
       setDetailsVisible(false);
-    } catch (error) {
-      console.warn('Navigation error:', error);
 
+      if (routeData.coordinates.length > 1) {
+        mapRef.current?.fitToCoordinates(routeData.coordinates, {
+          edgePadding: {top: 180, right: 60, bottom: 320, left: 60},
+          animated: true,
+        });
+      }
+    } catch (error) {
+      console.warn('Route error:', error);
       Alert.alert(
         'Traseu',
-        'Nu am putut deschide Google Maps.',
+        'Nu am putut calcula traseul. Verifică conexiunea și încearcă din nou.',
       );
     } finally {
       setRouteLoading(false);
     }
   };
 
+  // Step 2: user confirms the previewed route and navigation starts
+  // in Google Maps. The destination is also stored in history.
+  const handleStartNavigation = async () => {
+    if (!destination || !lastLocationRef.current) {
+      return;
+    }
+
+    try {
+      const uid = auth.currentUser?.uid;
+      await openDirections(lastLocationRef.current, {
+        latitude: destination.latitude,
+        longitude: destination.longitude,
+      });
+
+      if (uid) {
+        rememberDestination(uid, destination).catch(() =>
+          Alert.alert('Istoric', 'Destinația nu a putut fi salvată.'),
+        );
+      }
+    } catch (error) {
+      console.warn('Navigation error:', error);
+      Alert.alert('Traseu', 'Nu am putut deschide Google Maps.');
+    }
+  };
 
   const handleSuggestionSelect = async (place: Destination) => {
     const selected = await resolveSuggestion(place.id);
@@ -369,6 +418,19 @@ export function GoogleMap({
             </View>
 
           </Marker>
+        )}
+
+        {shownAlarm && (
+          <Circle
+            center={{
+              latitude: shownAlarm.latitude,
+              longitude: shownAlarm.longitude,
+            }}
+            radius={shownAlarm.km * 1000}
+            strokeColor="#FFB020"
+            strokeWidth={2}
+            fillColor="rgba(255,176,32,0.15)"
+          />
         )}
 
         {route && route.coordinates.length > 1 && (
@@ -526,6 +588,14 @@ export function GoogleMap({
       </View>
 
       <TouchableOpacity
+        style={[styles.favoritesFloating, {bottom: bottom + 280}]}
+        onPress={() => setAlarmsVisible(true)}
+        accessibilityLabel="Alarme GPS">
+        <Text style={styles.favoritesFloatingText}>⏰</Text>
+        {activeAlarm !== null && <View style={styles.alarmActiveDot} />}
+      </TouchableOpacity>
+
+      <TouchableOpacity
         style={[styles.favoritesFloating, {bottom: bottom + 220}]}
         onPress={() => setFavoritesListVisible(true)}
         accessibilityLabel="Locații favorite">
@@ -542,6 +612,14 @@ export function GoogleMap({
           <Text style={styles.routeBadgeText}>
             {(route.distanceMeters / 1000).toFixed(1)} km · {Math.round(route.durationSeconds / 60)} min
           </Text>
+          <TouchableOpacity
+            onPress={handleStartNavigation}
+            style={styles.routeStartButton}>
+            <Text style={styles.routeBadgeText}>Start</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setRoute(null)}>
+            <Text style={styles.routeBadgeText}>✕</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -621,6 +699,25 @@ export function GoogleMap({
           onToggleFavorite={handleToggleFavorite}
           onGetDirections={handleGetDirections}
           onClose={() => setDetailsVisible(false)}
+        />
+      )}
+
+      {alarmsVisible && (
+        <Alarms
+          destination={destination}
+          close={() => setAlarmsVisible(false)}
+          preview={alarm => {
+            setPreviewAlarm(alarm);
+            setAlarmsVisible(false);
+            followLocationRef.current = false;
+            mapRef.current?.animateCamera(
+              {
+                center: {latitude: alarm.latitude, longitude: alarm.longitude},
+                zoom: alarm.km > 20 ? 8 : alarm.km > 5 ? 10 : 12,
+              },
+              {duration: 500},
+            );
+          }}
         />
       )}
 
@@ -949,6 +1046,15 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   favoritesFloatingText: {fontSize: 27, color: '#FFD36D'},
+  alarmActiveDot: {
+    position: 'absolute',
+    right: 2,
+    top: 2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#34D399',
+  },
   favoriteCountBadge: {
     position: 'absolute',
     right: -5,
@@ -967,6 +1073,15 @@ const styles = StyleSheet.create({
     borderColor: '#4779BC',
     paddingHorizontal: 15,
     paddingVertical: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  routeStartButton: {
+    backgroundColor: '#1E6FEA',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
   },
   routeBadgeText: {color: '#FFFFFF', fontSize: 13, fontWeight: '700'},
 });

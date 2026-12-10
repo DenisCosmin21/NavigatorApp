@@ -19,6 +19,14 @@ class PlacesModule(
 
     override fun getName(): String = "PlacesModule"
 
+    @ReactMethod
+    fun getApiKey(promise: Promise) {
+        try {
+            val info = context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA)
+            promise.resolve(info.metaData?.getString("com.google.android.geo.API_KEY"))
+        } catch(e: Exception) { promise.reject("CONFIG", "Configurare Maps indisponibilă", e) }
+    }
+
     private val placesClient: PlacesClient by lazy {
         if (!Places.isInitialized()) {
             val appInfo = context.packageManager.getApplicationInfo(
