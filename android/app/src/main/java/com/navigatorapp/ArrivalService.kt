@@ -32,7 +32,8 @@ class ArrivalModule(private val ctx: ReactApplicationContext) : ReactContextBase
     @ReactMethod fun status(p: Promise) {
         val prefs = ctx.store()
         p.resolve(JSONObject().put("saved", prefs.getString("saved", "[]"))
-            .put("active", prefs.getString("active", "")).put("state", prefs.getString("state",""))
+            .put("active", prefs.getString("active", "")).put("ringing", prefs.getString("ringing", ""))
+            .put("state", prefs.getString("state",""))
             .put("running", ArrivalService.running).toString())
     }
     @ReactMethod fun save(value: String, p: Promise) {
@@ -54,7 +55,7 @@ class ArrivalModule(private val ctx: ReactApplicationContext) : ReactContextBase
         } catch(e:Exception) {p.reject("ARM",e.message,e)}
     }
     @ReactMethod fun cancel(p: Promise) {
-        ctx.store().edit().remove("active").remove("state").apply()
+        ctx.store().edit().remove("active").remove("ringing").remove("state").apply()
         ctx.stopService(Intent(ctx,ArrivalService::class.java))
         ctx.channels().cancel(ID)
         p.resolve(true)
@@ -165,7 +166,7 @@ class ArrivalService : Service(), LocationListener {
         if(out[0]>radius) {notifyState(message);return}
         ringing=true
         gps.removeUpdates(this)
-        store().edit().remove("active").apply()
+        store().edit().remove("active").putString("ringing",alarm.toString()).apply()
         notifyState(message)
         try {
             val channel = if(Build.VERSION.SDK_INT>=26) channels().getNotificationChannel(BELL) else null
@@ -183,6 +184,7 @@ class ArrivalService : Service(), LocationListener {
     override fun onProviderEnabled(provider:String) {}
     override fun onStatusChanged(provider:String,status:Int,extras:Bundle?) {}
     override fun onDestroy() {
+        store().edit().remove("ringing").apply()
         running=false
         handler.removeCallbacksAndMessages(null)
         gps.removeUpdates(this)

@@ -14,7 +14,7 @@ export function Alarms({destination,close,preview}:{destination:Destination|null
  const reload=async()=>{if(!native)return;const s=JSON.parse(await native.status());list(JSON.parse(s.saved));setState(s);setReady(true)};
  useEffect(()=>{const poll=()=>reload().catch(()=>setReady(false));poll();const t=setInterval(poll,2500);return()=>clearInterval(t)},[]);
  const km=Number(radius.replace(',','.'));
- const active=state.active?JSON.parse(state.active):null;
+ const active=state.active?JSON.parse(state.active):state.ringing?JSON.parse(state.ringing):null;
  const fail=(e:any)=>Alert.alert('Alarmă GPS',e?.message||'Verifică permisiunile din setări.',[{text:'Închide'},{text:'Setări',onPress:()=>Linking.openSettings()}]);
  const persist=async(next:Alarm[])=>{await native.save(JSON.stringify(next));list(next)};
  const arm=async(a:Alarm)=>{try{
