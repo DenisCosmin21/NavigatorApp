@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {initializeApp} from 'firebase/app';
-import {initializeAuth, getReactNativePersistence} from 'firebase/auth';
+import {initializeAuth, getReactNativePersistence, connectAuthEmulator} from 'firebase/auth';
 import {
-  getDatabase, ref, set, get, remove, push, query,
+  getDatabase, connectDatabaseEmulator, ref, set, get, remove, push, query,
   orderByChild, limitToLast, serverTimestamp,
 } from 'firebase/database';
 
@@ -19,6 +19,12 @@ export const auth = initializeAuth(app, {
   persistence: getReactNativePersistence(AsyncStorage),
 });
 const db = getDatabase(app);
+
+// Dev only: run against local Firebase emulators (adb reverse tcp:9099 tcp:9099 tcp:9000 tcp:9000).
+if (__DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === '1') {
+  connectAuthEmulator(auth, 'http://localhost:9099', {disableWarnings: true});
+  connectDatabaseEmulator(db, 'localhost', 9000);
+}
 
 function userPath(uid: string, child: string) {
   return ref(db, 'users/' + uid + '/' + child);

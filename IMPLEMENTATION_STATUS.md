@@ -161,3 +161,10 @@ Last updated: 2026-12-10 (Milestone 1 session). Branch `feature/eusebiu-map-loca
 - **Compass:** button renders on the map; no crash. Speed: not shown with emulator fixes (they carry no speed) - inconclusive, needs a real device or a GPX with speed.
 - **Release APK:** not built. `android/app/build.gradle` signs `release` with the debug keystore, so an APK would be installable but not publishable. A real keystore is needed for distribution.
 - **PR #2 has merge conflicts with `main`**; resolve before merging.
+
+## Update 2026-12-10 (Firebase, tested on local emulators only)
+Production Firebase was NOT touched (no account created, no rules deployed). Added a dev-only switch in `services/firebase.ts`: with `EXPO_PUBLIC_USE_EMULATOR=1` in `.env.local` (and `__DEV__`) the app uses the Auth emulator (9099) and Realtime Database emulator (9000). Run: `firebase emulators:start --only auth,database --project navigatorapp-eu-7c42-ff547` plus `adb reverse tcp:9099 tcp:9099` and `adb reverse tcp:9000 tcp:9000`, then restart Metro with `--reset-cache`.
+- **Verified (emulator, rules from `database.rules.json` active):** sign-up from the app creates the account and `users/<uid>/profile/displayName`; cloud favorite saved from the details sheet is written to `users/<uid>/favorites/<id>` and the star badge shows 1.
+- **Not verified in-app:** route history write (needs a route, blocked by Routes API; also opt-in per user in Account). The payload built in `rememberDestination` was checked by reading it against the history rules (fields match), not executed.
+- **Not verified:** sign-in after sign-out, password reset, sign-out; production auth/rules (needs Email/Password provider enabled and an approved rules deploy).
+- **Known gap confirmed:** guest favorites (5) are not shown/migrated after sign-in.
