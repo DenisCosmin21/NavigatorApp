@@ -69,6 +69,76 @@
           }
         }
       }
+    },
+    "usernames": {
+      "$name": {
+        ".read": "auth != null",
+        ".write": "auth != null && !data.exists() && newData.exists()",
+        ".validate": "$name.matches(/^[a-z0-9_.]{3,20}$/) && newData.isString() && newData.val() === auth.uid && newData.parent().parent().child('people').child(auth.uid).child('username').val() === $name"
+      }
+    },
+    "people": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
+        ".validate": "newData.hasChildren(['username','displayName']) && (!data.exists() || data.child('username').val() === newData.child('username').val())",
+        "username": {
+          ".validate": "newData.isString() && newData.parent().parent().parent().child('usernames').child(newData.val()).val() === $uid"
+        },
+        "displayName": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "requests": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && auth.uid === $from",
+          ".write": "auth != null && ((auth.uid === $from && newData.exists() && !data.exists() && $from !== $to && root.child('people').child($from).exists() && root.child('people').child($to).exists() && !root.child('friends').child($to).child($from).exists()) || (!newData.exists() && (auth.uid === $to || auth.uid === $from)))",
+          ".validate": "newData.hasChildren(['createdAt'])",
+          "createdAt": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "friends": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$other": {
+          ".write": "auth != null && ((newData.exists() && ((auth.uid === $uid && root.child('requests').child($uid).child($other).exists()) || (auth.uid === $other && root.child('requests').child($other).child($uid).exists()))) || (!newData.exists() && (auth.uid === $uid || auth.uid === $other)))",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+    "live": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('friends').child($uid).child(auth.uid).exists())",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['latitude','longitude','updatedAt','until'])",
+        "latitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "longitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "until": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 3660000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

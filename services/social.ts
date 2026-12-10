@@ -1,0 +1,161 @@
+// V2: usernames, friends and live location sharing (Realtime Database).
+// Security lives in database.rules.json; see scripts/test-v2-rules.mjs.
+import {
+  get,
+  onValue,
+  ref,
+  remove,
+  serverTimestamp,
+  set,
+  update,
+} from 'firebase/database';
+
+import {db} from './firebase';
+
+export type Person = {uid: string; username: string; displayName: string};
+export type FriendLocation = Person & {
+  latitude: number;
+  longitude: number;
+  updatedAt: number;
+  until: number;
+};
+
+export const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;
+export const SHARE_DURATION_MS = 60 * 60 * 1000;
+
+export function normalizeUsername(value: string): string {
+  return value.trim().toLowerCase().replace(/^@/, '');
+}
+
+export async function getPerson(uid: string): Promise<Person | null> {
+  const snapshot = await get(ref(db, 'people/' + uid));
+  const value = snapshot.val();
+  if (!value || typeof value.username !== 'string') return null;
+  return {uid, username: value.username, displayName: value.displayName};
+}
+
+/** Claims a username once; fails if it is taken or invalid. */
+export async function claimUsername(
+  uid: string,
+  rawUsername: string,
+  displayName: string,
+): Promise<'ok' | 'invalid' | 'taken'> {
+  const username = normalizeUsername(rawUsername);
+  if (!USERNAME_PATTERN.test(username)) return 'invalid';
+  const existing = await get(ref(db, 'usernames/' + username));
+  if (existing.exists() && existing.val() !== uid) return 'taken';
+  try {
+    await update(ref(db), {
+      ['usernames/' + username]: uid,
+      ['people/' + uid]: {username, displayName: displayName.trim() || username},
+    });
+    return 'ok';
+  } catch {
+    return 'taken';
+  }
+}
+
+export async function findByUsername(rawUsername: string): Promise<Person | null> {
+  const username = normalizeUsername(rawUsername);
+  if (!USERNAME_PATTERN.test(username)) return null;
+  const snapshot = await get(ref(db, 'usernames/' + username));
+  return snapshot.exists() ? getPerson(snapshot.val()) : null;
+}
+
+export type RequestResult = 'sent' | 'not_found' | 'self' | 'already_friends' | 'error';
+
+export async function sendFriendRequest(myUid: string, rawUsername: string): Promise<RequestResult> {
+  const person = await findByUsername(rawUsername);
+  if (!person) return 'not_found';
+  if (person.uid === myUid) return 'self';
+  const friend = await get(ref(db, `friends/${myUid}/${person.uid}`));
+  if (friend.exists()) return 'already_friends';
+  try {
+    await set(ref(db, `requests/${person.uid}/${myUid}`), {createdAt: serverTimestamp()});
+    return 'sent';
+  } catch {
+    return 'error';
+  }
+}
+
+export function acceptFriendRequest(myUid: string, fromUid: string) {
+  return update(ref(db), {
+    [`friends/${myUid}/${fromUid}`]: true,
+    [`friends/${fromUid}/${myUid}`]: true,
+    [`requests/${myUid}/${fromUid}`]: null,
+  });
+}
+
+export function declineFriendRequest(myUid: string, fromUid: string) {
+  return remove(ref(db, `requests/${myUid}/${fromUid}`));
+}
+
+export function removeFriend(myUid: string, friendUid: string) {
+  return update(ref(db), {
+    [`friends/${myUid}/${friendUid}`]: null,
+    [`friends/${friendUid}/${myUid}`]: null,
+  });
+}
+
+async function peopleFor(uids: string[]): Promise<Person[]> {
+  const people = await Promise.all(uids.map(getPerson));
+  return people.filter((p): p is Person => p !== null);
+}
+
+/** Live list of incoming friend requests. Returns an unsubscribe function. */
+export function watchRequests(myUid: string, onChange: (people: Person[]) => void) {
+  return onValue(ref(db, 'requests/' + myUid), snapshot => {
+    peopleFor(Object.keys(snapshot.val() ?? {})).then(onChange).catch(() => onChange([]));
+  });
+}
+
+/** Live list of friends. Returns an unsubscribe function. */
+export function watchFriends(myUid: string, onChange: (people: Person[]) => void) {
+  return onValue(ref(db, 'friends/' + myUid), snapshot => {
+    peopleFor(Object.keys(snapshot.val() ?? {})).then(onChange).catch(() => onChange([]));
+  });
+}
+
+export function shareLocation(myUid: string, latitude: number, longitude: number, until: number) {
+  return set(ref(db, 'live/' + myUid), {
+    latitude,
+    longitude,
+    updatedAt: serverTimestamp(),
+    until,
+  });
+}
+
+export function stopSharing(myUid: string) {
+  return remove(ref(db, 'live/' + myUid));
+}
+
+/** Watches the live location of each friend; expired or stopped shares are dropped. */
+export function watchFriendLocations(
+  friends: Person[],
+  onChange: (locations: FriendLocation[]) => void,
+) {
+  const current = new Map<string, FriendLocation>();
+  const emit = () => {
+    const now = Date.now();
+    onChange([...current.values()].filter(item => item.until > now));
+  };
+  const unsubscribers = friends.map(friend =>
+    onValue(
+      ref(db, 'live/' + friend.uid),
+      snapshot => {
+        const value = snapshot.val();
+        if (value && typeof value.latitude === 'number') {
+          current.set(friend.uid, {...friend, ...value});
+        } else {
+          current.delete(friend.uid);
+        }
+        emit();
+      },
+      () => {
+        current.delete(friend.uid);
+        emit();
+      },
+    ),
+  );
+  return () => unsubscribers.forEach(unsubscribe => unsubscribe());
+}

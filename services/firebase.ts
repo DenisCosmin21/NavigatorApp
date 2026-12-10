@@ -18,7 +18,7 @@ export const app = initializeApp({
 export const auth = initializeAuth(app, {
   persistence: getReactNativePersistence(AsyncStorage),
 });
-const db = getDatabase(app);
+export const db = getDatabase(app);
 
 // Dev only: run against local Firebase emulators (adb reverse tcp:9099 tcp:9099 tcp:9000 tcp:9000).
 if (__DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === '1') {
