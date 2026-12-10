@@ -19,6 +19,7 @@ import {useLiveLocation} from './map/useLiveLocation';
 import {useMotionSensors} from './map/useMotionSensors';
 import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
+import {useLiveSharing} from './map/useLiveSharing';
 import {LocationDetails} from './LocationDetails';
 import {FavoritesList} from './FavoritesList';
 import {Alarms, useAlarm, type Alarm} from './Alarms';
@@ -116,6 +117,36 @@ export function GoogleMap({
       mapRef.current.animateCamera({center: next}, {duration: 450});
     }
   });
+
+  const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation);
+
+  const handleShareLocation = () => {
+    if (!liveSharing.canShare) {
+      Alert.alert(
+        'Locație live',
+        auth.currentUser
+          ? 'Alege întâi un username în Cont → Prieteni.'
+          : 'Conectează-te ca să partajezi locația cu prietenii.',
+      );
+      return;
+    }
+    if (liveSharing.sharing) {
+      const minutes = Math.max(1, Math.round(((liveSharing.until ?? 0) - Date.now()) / 60000));
+      Alert.alert('Oprești partajarea?', `Prietenii îți mai văd locația încă ${minutes} min.`, [
+        {text: 'Continuă', style: 'cancel'},
+        {text: 'Oprește', style: 'destructive', onPress: liveSharing.stop},
+      ]);
+      return;
+    }
+    Alert.alert(
+      'Partajezi locația?',
+      'Prietenii tăi îți vor vedea poziția pe hartă timp de o oră, cât aplicația este deschisă.',
+      [
+        {text: 'Anulează', style: 'cancel'},
+        {text: 'Partajează', onPress: liveSharing.start},
+      ],
+    );
+  };
 
   useEffect(() => {
     if (!gpsToast) {
@@ -452,6 +483,16 @@ export function GoogleMap({
             onPress={() => setDetailsVisible(true)}
           />
         )}
+
+        {liveSharing.friendLocations.map(friend => (
+          <Marker
+            key={'friend-' + friend.uid}
+            coordinate={{latitude: friend.latitude, longitude: friend.longitude}}
+            title={friend.displayName}
+            description={`@${friend.username} · acum ${Math.max(0, Math.round((Date.now() - friend.updatedAt) / 60000))} min`}
+            pinColor="violet"
+          />
+        ))}
       </MapView>
 
 
@@ -586,6 +627,19 @@ export function GoogleMap({
           </Text>
         </TouchableOpacity>
       </View>
+
+      <TouchableOpacity
+        style={[styles.favoritesFloating, {bottom: bottom + 340}]}
+        onPress={handleShareLocation}
+        accessibilityLabel={liveSharing.sharing ? 'Oprește partajarea locației' : 'Partajează locația cu prietenii'}>
+        <Text style={styles.favoritesFloatingText}>👥</Text>
+        {liveSharing.sharing && <View style={styles.alarmActiveDot} />}
+        {liveSharing.friendLocations.length > 0 && (
+          <View style={styles.favoriteCountBadge}>
+            <Text style={styles.favoriteCountText}>{liveSharing.friendLocations.length}</Text>
+          </View>
+        )}
+      </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.favoritesFloating, {bottom: bottom + 280}]}
