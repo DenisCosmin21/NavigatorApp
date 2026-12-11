@@ -39,6 +39,27 @@ class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBa
         } catch (e: Exception) { p.reject("SHARE", e.message, e) }
     }
 
+    /** A random, unguessable id for a public tracking link. */
+    @ReactMethod fun newToken(p: Promise) {
+        val bytes = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }
+        p.resolve(android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING))
+    }
+
+    /** Also publish to another path while sharing (e.g. a public link), with extra fields for it. */
+    @ReactMethod fun addPath(path: String, extras: String, p: Promise) {
+        try {
+            val prefs = ctx.shareStore()
+            val c = JSONObject(prefs.getString("config", null) ?: throw IllegalStateException("Nu partajezi acum."))
+            val paths = c.optJSONArray("paths") ?: org.json.JSONArray().put("live/" + c.getString("uid"))
+            if ((0 until paths.length()).none { paths.getString(it) == path }) paths.put(path)
+            c.put("paths", paths)
+            c.put("pathExtras", (c.optJSONObject("pathExtras") ?: JSONObject()).put(path, JSONObject(extras)))
+            prefs.edit().putString("config", c.toString()).apply()
+            if (LiveShareService.running) ctx.startService(Intent(ctx, LiveShareService::class.java).setAction("reload"))
+            p.resolve(true)
+        } catch (e: Exception) { p.reject("SHARE", e.message, e) }
+    }
+
     @ReactMethod fun stop(p: Promise) {
         if (LiveShareService.running) ctx.startService(Intent(ctx, LiveShareService::class.java).setAction("stop"))
         else ctx.shareStore().edit().remove("config").apply()
@@ -55,6 +76,7 @@ class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBa
         if (c != null && running) {
             out.put("uid", c.optString("uid")).put("until", c.optLong("until")).put("sos", c.optBoolean("sos"))
             c.optJSONObject("meta")?.let { out.put("meta", it) }
+            c.optJSONArray("paths")?.let { out.put("paths", it) }
             c.optJSONObject("dest")?.let { out.put("dest", it) }
             if (prefs.contains("eta")) out.put("eta", prefs.getLong("eta", 0))
         }
@@ -162,7 +184,14 @@ class LiveShareService : Service(), LocationListener {
         val etaText = eta?.let { " · ajungi ~${clock(it)}" } ?: ""
         if (eta != null) shareStore().edit().putLong("eta", eta).apply()
         net.execute {
-            val ok = paths().all { request("PUT", it, body.toString()) }
+            val extras = config.optJSONObject("pathExtras")
+            // Only the friends/group paths decide success; a failing public link must not stop sharing.
+            val results = paths().map { path ->
+                val each = JSONObject(body.toString())
+                extras?.optJSONObject(path)?.let { e -> e.keys().forEach { k -> each.put(k, e.get(k)) } }
+                path to request("PUT", path, each.toString())
+            }
+            val ok = results.filter { !it.first.startsWith("shared/") }.all { it.second }
             handler.post {
                 if (stopping) return@post
                 if (ok) show((if (dest != null) "Spre ${dest.optString("name")}$etaText" else "Până la ${clock(config.getLong("until"))}") + " · actualizat ${clock(now)}")

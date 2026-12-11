@@ -192,7 +192,7 @@ export function sharePosition(
   latitude: number,
   longitude: number,
   until: number,
-  extra: {dest?: string; sos?: boolean} = {},
+  extra: {dest?: string; sos?: boolean; name?: string} = {},
 ) {
   return set(ref(db, path), {
     latitude,
@@ -201,6 +201,7 @@ export function sharePosition(
     until,
     ...(extra.dest ? {dest: extra.dest.slice(0, 100)} : {}),
     ...(extra.sos ? {sos: true} : {}),
+    ...(extra.name ? {name: extra.name.slice(0, 120)} : {}),
   });
 }
 

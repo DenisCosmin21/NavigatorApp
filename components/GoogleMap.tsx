@@ -5,6 +5,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {
   Alert,
   Animated,
+  Linking,
   NativeModules,
   StyleSheet,
   Text,
@@ -23,6 +24,8 @@ import {useLiveSharing} from './map/useLiveSharing';
 import {clock, LivePanel} from './social/LivePanel';
 import {SosPanel} from './social/SosPanel';
 import {parkedAgo, useParking} from './map/useParking';
+import {parsePlaceLink, widgetPlaces, type LinkedPlace} from './map/deepLink';
+import {registerPush} from '../services/push';
 import type {FriendLocation} from '../services/social';
 import {LocationDetails} from './LocationDetails';
 import {FavoritesList} from './FavoritesList';
@@ -256,6 +259,40 @@ export function GoogleMap({
       {duration: 550},
     );
   };
+
+  // Push notifications for this account on this device (no-op in builds without push).
+  const signedInUid = auth.currentUser?.uid;
+  useEffect(() => {
+    if (signedInUid) registerPush(signedInUid).catch(() => {});
+  }, [signedInUid]);
+
+  // Home-screen widget: keep its places current, and open the place it was tapped on.
+  useEffect(() => {
+    const widget = NativeModules.Widget as {update(json: string): Promise<boolean>} | undefined;
+    widget?.update(JSON.stringify(widgetPlaces(favorites, parking.spot))).catch(() => {});
+  }, [favorites, parking.spot]);
+
+  const [linkedPlace, setLinkedPlace] = useState<LinkedPlace | null>(null);
+  useEffect(() => {
+    Linking.getInitialURL()
+      .then(url => setLinkedPlace(parsePlaceLink(url)))
+      .catch(() => {});
+    const subscription = Linking.addEventListener('url', event => setLinkedPlace(parsePlaceLink(event.url)));
+    return () => subscription.remove();
+  }, []);
+  useEffect(() => {
+    if (!linkedPlace || initialLocation === null) return;
+    const place = linkedPlace;
+    // Shortly after: on a cold start the map mounts in the same render as the location.
+    const timer = setTimeout(() => {
+      setLinkedPlace(null);
+      selectDestination({id: 'link-' + place.latitude + ',' + place.longitude, ...place});
+      setDetailsVisible(true);
+    }, 300);
+    return () => clearTimeout(timer);
+    // selectDestination is recreated every render; the link is handled once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedPlace, initialLocation]);
 
   const clearDestination = () => {
     onDestinationChange(null);

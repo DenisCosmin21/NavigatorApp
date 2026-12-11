@@ -80,6 +80,7 @@ dist/
 web-build/
 .env*
 !.env.example
+!functions/.env.local
 firebase-debug*.log
 .firebase/
 
@@ -91,3 +92,6 @@ firebase-debug*.log
 .mcp.json
 android/.gradle/
 android/app/.cxx/
+
+# Firebase Android config (push notifications)
+android/app/google-services.json

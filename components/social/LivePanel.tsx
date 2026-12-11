@@ -1,6 +1,6 @@
 // V3: "Locație live" panel - share with all friends or with a group, and manage groups.
 import React, {useState} from 'react';
-import {Alert, PermissionsAndroid, Platform, Text, TextInput, View} from 'react-native';
+import {Alert, PermissionsAndroid, Platform, Share, Text, TextInput, View} from 'react-native';
 
 import {Btn, Panel, ui} from '../Panel';
 import {routePoints} from '../map/routePoints';
@@ -8,6 +8,7 @@ import type {Audience, ShareOptions, useLiveSharing} from '../map/useLiveSharing
 import type {RouteData} from '../../services/directionsService';
 import {createGroup, deleteGroup, GROUP_NAME_MAX, leaveGroup, type Group} from '../../services/groups';
 import {MAX_SHARE_DURATION_MS} from '../../services/social';
+import {auth} from '../../services/firebase';
 
 type Live = ReturnType<typeof useLiveSharing>;
 type Place = {latitude: number; longitude: number; name: string};
@@ -59,6 +60,16 @@ export function LivePanel({
       close();
     } catch (error) {
       Alert.alert('Locație live', (error as Error)?.message || 'Nu am putut porni partajarea.');
+    }
+  };
+
+  const sendLink = async () => {
+    try {
+      const url = await live.addLink(auth.currentUser?.displayName || 'Un prieten');
+      const where = live.arriveAt ? ` și când ajung la ${live.arriveAt.name}` : '';
+      await Share.share({message: `Vezi unde sunt${where}: ${url}\nLinkul merge cât timp partajez.`});
+    } catch (error) {
+      Alert.alert('Link de urmărire', (error as Error)?.message || 'Nu am putut crea linkul.');
     }
   };
 
@@ -136,6 +147,16 @@ export function LivePanel({
             {live.arriveAt
               ? `Pe drum spre ${live.arriveAt.name}${live.eta ? ` · ajungi ~${clock(live.eta)}` : ''}. Se oprește singur când ajungi (cel mult încă ${minutes} min).`
               : `Încă ${minutes} min.`}
+          </Text>
+          <Btn
+            primary
+            label={live.link ? 'Trimite din nou linkul' : 'Trimite link de urmărire'}
+            press={sendLink}
+          />
+          <Text style={ui.text}>
+            {live.link
+              ? 'Oricine are linkul te vede pe o pagină web până oprești partajarea.'
+              : 'Pentru cine nu are aplicația: un link către o pagină web cu locația ta (și ora sosirii), valabil cât partajezi.'}
           </Text>
           <Btn label="Oprește partajarea" press={() => { live.stop(); close(); }} />
         </View>

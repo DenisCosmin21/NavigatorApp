@@ -222,6 +222,51 @@
           }
         }
       }
+    },
+    "shared": {
+      "$uid": {
+        "$token": {
+          ".read": "$token.matches(/^[A-Za-z0-9_-]{20,64}$/)",
+          ".write": "auth != null && auth.uid === $uid && $token.matches(/^[A-Za-z0-9_-]{20,64}$/)",
+          ".validate": "newData.hasChildren(['latitude','longitude','updatedAt','until','name'])",
+          "latitude": {
+            ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+          },
+          "longitude": {
+            ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "until": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 14460000"
+          },
+          "eta": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 14460000"
+          },
+          "dest": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          },
+          "sos": {
+            ".validate": "newData.isBoolean()"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "tokens": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$token": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.val() === true && $token.length >= 20 && $token.length <= 4096"
+        }
+      }
     }
   }
 }

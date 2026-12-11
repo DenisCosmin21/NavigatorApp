@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Navigator · locație live</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #081329; color: #fff; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px 32px; }
+  .brand { color: #78CBFF; font-weight: 800; letter-spacing: .18em; font-size: 13px; }
+  h1 { font-size: 26px; margin: 10px 0 4px; }
+  .muted { color: #BECEE6; margin: 4px 0; line-height: 1.45; }
+  .card { background: #102342; border-radius: 18px; padding: 16px; margin: 14px 0; }
+  .eta { font-size: 30px; font-weight: 800; margin: 2px 0; }
+  .map { width: 100%; height: 360px; border: 0; border-radius: 18px; background: #152E51; display: block; }
+  .btn { display: block; text-align: center; background: #146BE6; color: #fff; text-decoration: none; font-weight: 700; padding: 14px; border-radius: 14px; margin-top: 12px; }
+  .sos { background: #D7263D; border-radius: 14px; padding: 12px 14px; font-weight: 800; margin-top: 12px; }
+  .live { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #34D399; margin-right: 6px; }
+  .stale .live { background: #F59E0B; }
+  [hidden] { display: none !important; }
+  footer { color: #7F93B5; font-size: 13px; margin-top: 22px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">NAVIGATOR</div>
+  <section id="loading"><h1>Se încarcă…</h1></section>
+  <section id="ended" hidden>
+    <h1>Partajarea s-a încheiat</h1>
+    <p class="muted">Persoana care ți-a trimis linkul nu mai partajează locația, sau linkul nu este valid.</p>
+  </section>
+  <section id="live" hidden>
+    <h1 id="who"></h1>
+    <p class="muted" id="updated"><span class="live"></span><span id="updatedText"></span></p>
+    <div class="sos" id="sos" hidden>SOS: a cerut ajutor. În caz de pericol, sună la 112.</div>
+    <div class="card" id="trip" hidden>
+      <div class="muted" id="dest"></div>
+      <div class="eta" id="eta"></div>
+    </div>
+    <!-- OpenStreetMap needs a Referer; only the site origin is sent, never the link itself. -->
+    <iframe class="map" id="map" title="Hartă cu locația" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <a class="btn" id="gmaps" target="_blank" rel="noopener noreferrer">Deschide în Google Maps</a>
+    <p class="muted" id="until"></p>
+  </section>
+  <footer>Pagina se actualizează singură. Locația se vede doar cât timp persoana partajează.</footer>
+</main>
+<script>
+(function () {
+  var parts = location.pathname.split('/').filter(Boolean); // ["l", uid, token]
+  var uid = parts[1], token = parts[2];
+  var local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  var emulator = local && new URLSearchParams(location.search).get('emu') === '1';
+  var db = emulator ? 'http://127.0.0.1:9000' : 'https://navigatorapp-eu-7c42-ff547-default-rtdb.europe-west1.firebasedatabase.app';
+  var query = emulator ? '?ns=navigatorapp-eu-7c42-ff547-default-rtdb' : '';
+  var valid = /^[A-Za-z0-9]{10,64}$/.test(uid || '') && /^[A-Za-z0-9_-]{20,64}$/.test(token || '');
+  var lastMap = '';
+  var $ = function (id) { return document.getElementById(id); };
+
+  function show(id) { ['loading', 'ended', 'live'].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function clock(ms) { var d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  function ago(ms) {
+    var m = Math.max(0, Math.round((Date.now() - ms) / 60000));
+    return m === 0 ? 'acum câteva secunde' : 'acum ' + m + ' min';
+  }
+
+  function render(v) {
+    var now = Date.now();
+    if (!v || typeof v.latitude !== 'number' || typeof v.longitude !== 'number' || v.until < now) {
+      show('ended'); return false;
+    }
+    show('live');
+    document.title = v.name + ' · Navigator';
+    $('who').textContent = v.name;
+    $('updatedText').textContent = 'Actualizat ' + ago(v.updatedAt);
+    $('updated').className = 'muted' + (now - v.updatedAt > 3 * 60000 ? ' stale' : '');
+    $('sos').hidden = !v.sos;
+    $('trip').hidden = !v.dest;
+    $('dest').textContent = v.dest ? 'Pe drum spre ' + v.dest : '';
+    $('eta').textContent = v.eta ? 'Ajunge ~' + clock(v.eta) : '';
+    $('until').textContent = 'Partajează până la ' + clock(v.until) + '.';
+    var lat = v.latitude.toFixed(5), lng = v.longitude.toFixed(5), d = 0.006;
+    var src = 'https://www.openstreetmap.org/export/embed.html?bbox=' +
+      (v.longitude - d).toFixed(5) + ',' + (v.latitude - d).toFixed(5) + ',' +
+      (v.longitude + d).toFixed(5) + ',' + (v.latitude + d).toFixed(5) +
+      '&layer=mapnik&marker=' + lat + ',' + lng;
+    if (src !== lastMap) { $('map').src = src; lastMap = src; } // avoid reloading the map when nothing moved
+    $('gmaps').href = 'https://www.google.com/maps/search/?api=1&query=' + lat + ',' + lng;
+    return true;
+  }
+
+  function load() {
+    if (!valid) { show('ended'); return; }
+    fetch(db + '/shared/' + uid + '/' + token + '.json' + query, {cache: 'no-store'})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) { if (render(v)) setTimeout(load, 10000); })
+      .catch(function () { setTimeout(load, 15000); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

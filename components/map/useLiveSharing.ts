@@ -36,6 +36,8 @@ export type ShareOptions = {
 const native = NativeModules.LiveShare as
   | {
       start(config: string): Promise<number>;
+      newToken(): Promise<string>;
+      addPath(path: string, extras: string): Promise<boolean>;
       stop(): Promise<boolean>;
       status(): Promise<string>;
     }
@@ -48,6 +50,15 @@ const DB_URL = 'https://navigatorapp-eu-7c42-ff547-default-rtdb.europe-west1.fir
 const TOKEN_URL = 'https://securetoken.googleapis.com/v1/token';
 const USE_EMULATOR = __DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === '1';
 const FRIENDS: Audience = {kind: 'friends'};
+/** Public page that shows a tracking link (Firebase Hosting). */
+export const LINK_BASE = 'https://navigatorapp-eu-7c42-ff547.web.app/l/';
+
+function randomToken() {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let out = '';
+  for (let i = 0; i < 32; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
 
 export function distanceMeters(a: Coordinates, b: Coordinates) {
   const rad = Math.PI / 180;
@@ -107,6 +118,9 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   const [eta, setEta] = useState<number | null>(null);
   const [audience, setAudience] = useState<Audience>(FRIENDS);
   const [sos, setSos] = useState(false);
+  /** shared/<uid>/<token> while a public tracking link is active. */
+  const [linkPath, setLinkPath] = useState<string | null>(null);
+  const [linkName, setLinkName] = useState('');
   const lastWriteRef = useRef(0);
 
   useEffect(() => {
@@ -156,6 +170,7 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     setEta(null);
     setAudience(FRIENDS);
     setSos(false);
+    setLinkPath(null);
     lastWriteRef.current = 0;
   }, []);
 
@@ -174,6 +189,7 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
           setEta(s.eta ?? null);
           setAudience(s.meta?.audience ?? FRIENDS);
           setSos(!!s.sos);
+          setLinkPath((s.paths ?? []).find((p: string) => p.startsWith('shared/')) ?? null);
         } else {
           reset();
         }
@@ -188,11 +204,29 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   }, [uid, reset]);
 
   const stop = useCallback(() => {
-    const path = uid ? pathFor(uid, audience) : null;
+    const paths = uid ? [pathFor(uid, audience), linkPath] : [];
     reset();
     if (native) native.stop().catch(() => {});
-    if (path) clearPosition(path).catch(() => {});
-  }, [uid, audience, reset]);
+    for (const path of paths) if (path) clearPosition(path).catch(() => {});
+  }, [uid, audience, linkPath, reset]);
+
+  /** While sharing: also publish to a public link anyone can open; returns its URL. */
+  const addLink = useCallback(
+    async (name: string) => {
+      if (!uid || until === null) throw new Error('Pornește întâi partajarea.');
+      let path = linkPath;
+      if (!path) {
+        const token = native ? await native.newToken() : randomToken();
+        path = `shared/${uid}/${token}`;
+        if (native) await native.addPath(path, JSON.stringify({name: name.slice(0, 120)}));
+        setLinkName(name.slice(0, 120));
+        setLinkPath(path);
+        lastWriteRef.current = 0;
+      }
+      return LINK_BASE + path.slice('shared/'.length);
+    },
+    [uid, until, linkPath],
+  );
 
   /** Share for durationMs with friends (default) or a group. */
   const start = useCallback(
@@ -211,9 +245,12 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
       setEta(null);
       setAudience(next);
       setSos(!!options.sos);
+      // A new share starts without the old public link (the native service dropped it).
+      if (linkPath) clearPosition(linkPath).catch(() => {});
+      setLinkPath(null);
       lastWriteRef.current = 0;
     },
-    [uid, until, audience],
+    [uid, until, audience, linkPath],
   );
 
   // JS fallback (no native service): publish my position (throttled) while the app is open.
@@ -232,7 +269,14 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
       dest: arriveAt?.name,
       sos,
     }).catch(() => {});
-  }, [uid, until, location, arriveAt, audience, sos, stop]);
+    if (linkPath) {
+      sharePosition(linkPath, location.latitude, location.longitude, until, {
+        dest: arriveAt?.name,
+        sos,
+        name: linkName || 'Prieten',
+      }).catch(() => {});
+    }
+  }, [uid, until, location, arriveAt, audience, sos, linkPath, linkName, stop]);
 
   // JS fallback: auto-stop when the time is over (the native service does this itself).
   useEffect(() => {
@@ -279,8 +323,10 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     eta,
     audience,
     sos,
+    link: linkPath ? LINK_BASE + linkPath.slice('shared/'.length) : null,
     start,
     stop,
+    addLink,
     friends,
     groups: groups ?? [],
     friendLocations,

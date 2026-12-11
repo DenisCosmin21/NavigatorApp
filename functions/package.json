@@ -1,0 +1,12 @@
+{
+  "name": "navigator-functions",
+  "private": true,
+  "description": "V3 push notifications (FCM) for NavigatorApp",
+  "main": "index.js",
+  "engines": {"node": "22"},
+  "scripts": {"test": "node --test test/notify.test.js"},
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

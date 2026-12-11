@@ -84,6 +84,25 @@ await expect('B leaves the group', true, op(b, 'PATCH', '', {[`groups/${g}/membe
 await expect('B reads group positions after leaving', false, op(b, 'GET', `glive/${g}`));
 await expect('A deletes the group', true, op(a, 'PATCH', '', {[`groups/${g}`]: null, [`glive/${g}`]: null, [`myGroups/${a.uid}/${g}`]: null, [`myGroups/${c.uid}/${g}`]: null}));
 await expect('C reads deleted group', false, op(c, 'GET', `groups/${g}`));
+// V3 stage 4: public tracking link shared/<uid>/<token> (readable by anyone with the link)
+const tok = 'Tk' + 'x'.repeat(30);
+const linkBody = {latitude: 44.4, longitude: 26.1, updatedAt: TS, until: Date.now() + 3600000, name: 'Ana', eta: Date.now() + 600000, dest: 'Acasă'};
+await expect('A publishes a link', true, op(a, 'PUT', `shared/${a.uid}/${tok}`, linkBody));
+await expect('anyone reads the link', true, fetch(`${DB}/shared/${a.uid}/${tok}.json?${NS}`).then(r => r.status === 200));
+await expect('nobody lists the links', false, fetch(`${DB}/shared/${a.uid}.json?${NS}`).then(r => r.status === 200));
+await expect('X lists the links', false, op(x, 'GET', `shared/${a.uid}`));
+await expect('X writes into A link', false, op(x, 'PUT', `shared/${a.uid}/${tok}`, linkBody));
+await expect('link token too short', false, op(a, 'PUT', `shared/${a.uid}/short`, linkBody));
+await expect('link without name', false, op(a, 'PUT', `shared/${a.uid}/${tok}`, {...linkBody, name: undefined}));
+await expect('link unknown field', false, op(a, 'PUT', `shared/${a.uid}/${tok}`, {...linkBody, phone: '07'}));
+await expect('A removes the link', true, op(a, 'DELETE', `shared/${a.uid}/${tok}`));
+// V3 stage 4: push tokens, private to their owner
+const fcm = 'fcmTok:' + 'y'.repeat(40);
+await expect('A registers a push token', true, op(a, 'PUT', `tokens/${a.uid}/${fcm}`, true));
+await expect('X reads A tokens', false, op(x, 'GET', `tokens/${a.uid}`));
+await expect('X adds a token for A', false, op(x, 'PUT', `tokens/${a.uid}/${fcm}2`, true));
+await expect('token value not true', false, op(a, 'PUT', `tokens/${a.uid}/${fcm}`, 'x'));
+await expect('A removes own token', true, op(a, 'DELETE', `tokens/${a.uid}/${fcm}`));
 await expect('A removes B as friend', true, op(a, 'PATCH', '', {[`friends/${a.uid}/${b.uid}`]: null, [`friends/${b.uid}/${a.uid}`]: null}));
 await expect('B reads A live after unfriend', false, op(b, 'GET', `live/${a.uid}`));
 await expect('A stops sharing', true, op(a, 'DELETE', `live/${a.uid}`));
