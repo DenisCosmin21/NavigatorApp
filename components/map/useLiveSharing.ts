@@ -4,7 +4,6 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 
 import {
   getPerson,
-  SHARE_DURATION_MS,
   shareLocation,
   stopSharing,
   watchFriendLocations,
@@ -17,6 +16,18 @@ import {
 type Coordinates = {latitude: number; longitude: number};
 
 const WRITE_INTERVAL_MS = 10_000;
+/** "Until I arrive" stops once I'm this close to the destination. */
+const ARRIVAL_RADIUS_M = 80;
+
+export function distanceMeters(a: Coordinates, b: Coordinates) {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLng = (b.longitude - a.longitude) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
 
 export function useLiveSharing(uid: string | undefined, location: Coordinates | null) {
   const [hasUsername, setHasUsername] = useState(false);
@@ -24,6 +35,7 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   const [friendLocations, setFriendLocations] = useState<FriendLocation[]>([]);
   const [requestCount, setRequestCount] = useState(0);
   const [until, setUntil] = useState<number | null>(null);
+  const [arriveAt, setArriveAt] = useState<(Coordinates & {name: string}) | null>(null);
   const lastWriteRef = useRef(0);
 
   useEffect(() => {
@@ -57,23 +69,35 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
 
   const stop = useCallback(() => {
     setUntil(null);
+    setArriveAt(null);
     lastWriteRef.current = 0;
     if (uid) stopSharing(uid).catch(() => {});
   }, [uid]);
 
-  const start = useCallback(() => {
-    setUntil(Date.now() + SHARE_DURATION_MS);
-    lastWriteRef.current = 0;
-  }, []);
+  /** Share for durationMs; with a target, also stop on arrival there. */
+  const start = useCallback(
+    (durationMs: number, target?: Coordinates & {name: string}) => {
+      setUntil(Date.now() + durationMs);
+      setArriveAt(target ?? null);
+      lastWriteRef.current = 0;
+    },
+    [],
+  );
 
   // Publish my position (throttled) while sharing.
   useEffect(() => {
     if (!uid || until === null || !location) return;
+    // "Until I arrive": stop at the destination instead of publishing again.
+    // (Checked here, in the same effect, so a last write can't land after the stop.)
+    if (arriveAt && distanceMeters(location, arriveAt) <= ARRIVAL_RADIUS_M) {
+      stop();
+      return;
+    }
     const now = Date.now();
     if (now - lastWriteRef.current < WRITE_INTERVAL_MS) return;
     lastWriteRef.current = now;
     shareLocation(uid, location.latitude, location.longitude, until).catch(() => {});
-  }, [uid, until, location]);
+  }, [uid, until, location, arriveAt, stop]);
 
   // Auto-stop when the hour is over.
   useEffect(() => {
@@ -93,6 +117,7 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     canShare: !!uid && hasUsername,
     sharing: until !== null,
     until,
+    arriveAt,
     start,
     stop,
     friendLocations,

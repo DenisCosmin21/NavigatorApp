@@ -73,15 +73,15 @@
     "usernames": {
       "$name": {
         ".read": "auth != null",
-        ".write": "auth != null && !data.exists() && newData.exists()",
-        ".validate": "$name.matches(/^[a-z0-9_.]{3,20}$/) && newData.isString() && newData.val() === auth.uid && newData.parent().parent().child('people').child(auth.uid).child('username').val() === $name"
+        ".write": "auth != null && ((!data.exists() && newData.exists()) || (data.val() === auth.uid && !newData.exists() && newData.parent().parent().child('people').child(auth.uid).child('username').val() !== $name))",
+        ".validate": "$name.matches(/^[a-z0-9_]{3,20}$/) && newData.isString() && newData.val() === auth.uid && newData.parent().parent().child('people').child(auth.uid).child('username').val() === $name"
       }
     },
     "people": {
       "$uid": {
         ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid && newData.exists()",
-        ".validate": "newData.hasChildren(['username','displayName']) && (!data.exists() || data.child('username').val() === newData.child('username').val())",
+        ".validate": "newData.hasChildren(['username','displayName']) && (!data.exists() || data.child('username').val() === newData.child('username').val() || !newData.parent().parent().child('usernames').child(data.child('username').val()).exists())",
         "username": {
           ".validate": "newData.isString() && newData.parent().parent().parent().child('usernames').child(newData.val()).val() === $uid"
         },
@@ -133,7 +133,7 @@
           ".validate": "newData.isNumber() && newData.val() <= now"
         },
         "until": {
-          ".validate": "newData.isNumber() && newData.val() <= now + 3660000"
+          ".validate": "newData.isNumber() && newData.val() <= now + 14460000"
         },
         "$other": {
           ".validate": false

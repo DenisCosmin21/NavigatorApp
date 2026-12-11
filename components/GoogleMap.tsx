@@ -20,6 +20,8 @@ import {useMotionSensors} from './map/useMotionSensors';
 import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
 import {useLiveSharing} from './map/useLiveSharing';
+import {parkedAgo, useParking} from './map/useParking';
+import {MAX_SHARE_DURATION_MS, type FriendLocation} from '../services/social';
 import {LocationDetails} from './LocationDetails';
 import {FavoritesList} from './FavoritesList';
 import {Alarms, useAlarm, type Alarm} from './Alarms';
@@ -132,19 +134,96 @@ export function GoogleMap({
     }
     if (liveSharing.sharing) {
       const minutes = Math.max(1, Math.round(((liveSharing.until ?? 0) - Date.now()) / 60000));
-      Alert.alert('Oprești partajarea?', `Prietenii îți mai văd locația încă ${minutes} min.`, [
-        {text: 'Continuă', style: 'cancel'},
-        {text: 'Oprește', style: 'destructive', onPress: liveSharing.stop},
+      const arrive = liveSharing.arriveAt;
+      Alert.alert(
+        'Oprești partajarea?',
+        arrive
+          ? `Partajarea se oprește singură când ajungi la ${arrive.name} (cel mult încă ${minutes} min).`
+          : `Prietenii îți mai văd locația încă ${minutes} min.`,
+        [
+          {text: 'Continuă', style: 'cancel'},
+          {text: 'Oprește', style: 'destructive', onPress: liveSharing.stop},
+        ],
+      );
+      return;
+    }
+    // Android shows at most three buttons; tapping outside cancels.
+    const target = destination;
+    Alert.alert(
+      'Partajezi locația?',
+      target
+        ? `Cât timp? „Până ajung” se oprește singur când ajungi la ${target.name} (cel mult 4 ore). Partajarea merge cât aplicația este deschisă.`
+        : 'Cât timp îți văd prietenii poziția? Partajarea merge cât aplicația este deschisă.',
+      [
+        {text: '15 min', onPress: () => liveSharing.start(15 * 60000)},
+        {text: '1 oră', onPress: () => liveSharing.start(60 * 60000)},
+        target
+          ? {
+              text: 'Până ajung',
+              onPress: () =>
+                liveSharing.start(MAX_SHARE_DURATION_MS, {
+                  latitude: target.latitude,
+                  longitude: target.longitude,
+                  name: target.name,
+                }),
+            }
+          : {text: '4 ore', onPress: () => liveSharing.start(MAX_SHARE_DURATION_MS)},
+      ],
+      {cancelable: true},
+    );
+  };
+
+  const navigateToFriend = (friend: FriendLocation) => {
+    selectDestination({
+      id: 'friend-' + friend.uid,
+      name: `${friend.displayName} (@${friend.username})`,
+      latitude: friend.latitude,
+      longitude: friend.longitude,
+    });
+    setDetailsVisible(true);
+  };
+
+  const parking = useParking();
+
+  const goToParking = () => {
+    if (!parking.spot) return;
+    selectDestination({
+      id: 'parking',
+      name: 'Mașina mea',
+      latitude: parking.spot.latitude,
+      longitude: parking.spot.longitude,
+    });
+    setDetailsVisible(true);
+  };
+
+  const saveParkingHere = () => {
+    const here = lastLocationRef.current;
+    if (!here) {
+      Alert.alert('Parcare', 'Locația curentă nu este încă disponibilă.');
+      return;
+    }
+    parking
+      .save(here.latitude, here.longitude)
+      .catch(() => Alert.alert('Parcare', 'Nu am putut salva locul.'));
+  };
+
+  const handleParking = () => {
+    if (!parking.spot) {
+      Alert.alert('Ai parcat?', 'Salvez locul unde ești acum ca să te pot duce înapoi la mașină.', [
+        {text: 'Anulează', style: 'cancel'},
+        {text: 'Salvează locul', onPress: saveParkingHere},
       ]);
       return;
     }
     Alert.alert(
-      'Partajezi locația?',
-      'Prietenii tăi îți vor vedea poziția pe hartă timp de o oră, cât aplicația este deschisă.',
+      'Mașina ta',
+      `Ai parcat ${parkedAgo(parking.spot.savedAt)}.`,
       [
-        {text: 'Anulează', style: 'cancel'},
-        {text: 'Partajează', onPress: liveSharing.start},
+        {text: 'Șterge', style: 'destructive', onPress: () => parking.clear().catch(() => {})},
+        {text: 'Parchez aici', onPress: saveParkingHere},
+        {text: 'Du-mă la mașină', onPress: goToParking},
       ],
+      {cancelable: true},
     );
   };
 
@@ -419,6 +498,10 @@ export function GoogleMap({
           followLocationRef.current = false;
         }}
         onPress={event => {
+          // Android also reports marker taps here; those are handled by the marker itself.
+          if ((event.nativeEvent as {action?: string}).action === 'marker-press') {
+            return;
+          }
           const {
             latitude,
             longitude,
@@ -484,6 +567,22 @@ export function GoogleMap({
           />
         )}
 
+        {parking.spot && (
+          <Marker
+            coordinate={{latitude: parking.spot.latitude, longitude: parking.spot.longitude}}
+            title="Mașina mea"
+            description={`Parcată ${parkedAgo(parking.spot.savedAt)}`}
+            anchor={{x: 0.5, y: 0.5}}
+            // Android draws custom marker views once; keep tracking so the "P" is rendered.
+            tracksViewChanges
+            zIndex={4}
+            onPress={goToParking}>
+            <View style={styles.parkingPin}>
+              <Text style={styles.parkingPinText}>P</Text>
+            </View>
+          </Marker>
+        )}
+
         {liveSharing.friendLocations.map(friend => (
           <Marker
             key={'friend-' + friend.uid}
@@ -491,6 +590,7 @@ export function GoogleMap({
             title={friend.displayName}
             description={`@${friend.username} · acum ${Math.max(0, Math.round((Date.now() - friend.updatedAt) / 60000))} min`}
             pinColor="violet"
+            onPress={() => navigateToFriend(friend)}
           />
         ))}
       </MapView>
@@ -632,6 +732,14 @@ export function GoogleMap({
           </Text>
         </TouchableOpacity>
       </View>
+
+      <TouchableOpacity
+        style={[styles.favoritesFloating, {bottom: bottom + 400}]}
+        onPress={handleParking}
+        accessibilityLabel={parking.spot ? 'Mașina mea, parcată' : 'Salvează locul de parcare'}>
+        <Text style={styles.parkingButtonText}>P</Text>
+        {parking.spot && <View style={styles.alarmActiveDot} />}
+      </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.favoritesFloating, {bottom: bottom + 340}]}
@@ -1144,4 +1252,16 @@ const styles = StyleSheet.create({
   },
   routeBadgeText: {color: '#FFFFFF', fontSize: 13, fontWeight: '700'},
   requestBadge: {backgroundColor: '#E5484D', top: -4, right: -4},
+  parkingPin: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: '#2563EB',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  parkingPinText: {color: '#FFFFFF', fontSize: 17, fontWeight: '800'},
+  parkingButtonText: {color: '#FFFFFF', fontSize: 24, fontWeight: '800'},
 });

@@ -20,8 +20,10 @@ export type FriendLocation = Person & {
   until: number;
 };
 
-export const USERNAME_PATTERN = /^[a-z0-9_.]{3,20}$/;
+export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 export const SHARE_DURATION_MS = 60 * 60 * 1000;
+/** Longest sharing session ("until I arrive"); the database rules allow up to 4h. */
+export const MAX_SHARE_DURATION_MS = 4 * 60 * 60 * 1000;
 
 export function normalizeUsername(value: string): string {
   return value.trim().toLowerCase().replace(/^@/, '');
@@ -48,6 +50,29 @@ export async function claimUsername(
     await update(ref(db), {
       ['usernames/' + username]: uid,
       ['people/' + uid]: {username, displayName: displayName.trim() || username},
+    });
+    return 'ok';
+  } catch {
+    return 'taken';
+  }
+}
+
+/** Switch to a new username; the old one is released in the same write. */
+export async function changeUsername(
+  uid: string,
+  oldUsername: string,
+  rawUsername: string,
+): Promise<'ok' | 'invalid' | 'taken' | 'same'> {
+  const username = normalizeUsername(rawUsername);
+  if (!USERNAME_PATTERN.test(username)) return 'invalid';
+  if (username === oldUsername) return 'same';
+  try {
+    const existing = await get(ref(db, 'usernames/' + username));
+    if (existing.exists()) return 'taken';
+    await update(ref(db), {
+      ['usernames/' + username]: uid,
+      ['usernames/' + oldUsername]: null,
+      [`people/${uid}/username`]: username,
     });
     return 'ok';
   } catch {

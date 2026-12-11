@@ -43,10 +43,17 @@ await expect('B accepts A (atomic, clears sent)', true, op(b, 'PATCH', '', {[`fr
 await expect('A requests X then cancels', true, op(a, 'PATCH', '', {[`requests/${x.uid}/${a.uid}`]: {createdAt: TS}, [`sent/${a.uid}/${x.uid}`]: true}).then(ok => ok && op(a, 'PATCH', '', {[`requests/${x.uid}/${a.uid}`]: null, [`sent/${a.uid}/${x.uid}`]: null})));
 await expect('A re-requests existing friend', false, op(a, 'PUT', `requests/${b.uid}/${a.uid}`, {createdAt: TS}));
 await expect('A shares live location', true, op(a, 'PUT', `live/${a.uid}`, {latitude: 44.42, longitude: 26.1, updatedAt: TS, until: Date.now() + 3600000}));
-await expect('share longer than 1h', false, op(a, 'PUT', `live/${a.uid}`, {latitude: 44.42, longitude: 26.1, updatedAt: TS, until: Date.now() + 7200000}));
+await expect('share longer than 4h', false, op(a, 'PUT', `live/${a.uid}`, {latitude: 44.42, longitude: 26.1, updatedAt: TS, until: Date.now() + 18000000}));
 await expect('B (friend) reads A live', true, op(b, 'GET', `live/${a.uid}`));
 await expect('X (stranger) reads A live', false, op(x, 'GET', `live/${a.uid}`));
 await expect('X writes A live', false, op(x, 'PUT', `live/${a.uid}`, {latitude: 1, longitude: 1, updatedAt: TS, until: Date.now()}));
+await expect('A shares 4h (until arrival)', true, op(a, 'PUT', `live/${a.uid}`, {latitude: 44.4, longitude: 26.1, updatedAt: TS, until: Date.now() + 4 * 3600000}));
+await expect('A frees own name without switching', false, op(a, 'DELETE', `usernames/${an}`));
+await expect('A switches name but keeps old one', false, op(a, 'PATCH', '', {[`usernames/${an}2`]: a.uid, [`people/${a.uid}/username`]: `${an}2`}));
+await expect('X deletes A name', false, op(x, 'PATCH', '', {[`usernames/${an}`]: null}));
+await expect('A changes username atomically', true, op(a, 'PATCH', '', {[`usernames/${an}2`]: a.uid, [`usernames/${an}`]: null, [`people/${a.uid}/username`]: `${an}2`}));
+await expect('B still sees A as friend after rename', true, op(b, 'GET', `live/${a.uid}`));
+await expect('X takes the freed old name', true, op(x, 'PATCH', '', {[`usernames/${an}`]: x.uid, [`usernames/${xn}`]: null, [`people/${x.uid}/username`]: an}));
 await expect('A removes B as friend', true, op(a, 'PATCH', '', {[`friends/${a.uid}/${b.uid}`]: null, [`friends/${b.uid}/${a.uid}`]: null}));
 await expect('B reads A live after unfriend', false, op(b, 'GET', `live/${a.uid}`));
 await expect('A stops sharing', true, op(a, 'DELETE', `live/${a.uid}`));

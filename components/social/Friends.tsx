@@ -5,6 +5,7 @@ import {ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity,
 import {
   acceptFriendRequest,
   cancelFriendRequest,
+  changeUsername,
   claimUsername,
   declineFriendRequest,
   getPerson,
@@ -28,6 +29,7 @@ const REQUEST_MESSAGES: Record<string, string> = {
 export function Friends({uid, defaultName}: {uid: string; defaultName: string}) {
   const [me, setMe] = useState<Person | null | undefined>(undefined);
   const [usernameInput, setUsernameInput] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [friendInput, setFriendInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -70,9 +72,31 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
     } else {
       setMessage(
         result === 'invalid'
-          ? 'Folosește 3–20 caractere: litere mici, cifre, „_” sau „.”.'
+          ? 'Folosește 3–20 caractere: litere mici, cifre sau „_”.'
           : 'Username-ul este deja folosit.',
       );
+    }
+    setBusy(false);
+  };
+
+  const rename = async () => {
+    if (!me) return;
+    setBusy(true);
+    setMessage('');
+    const result = await changeUsername(uid, me.username, usernameInput);
+    if (result === 'ok') {
+      setMe(await getPerson(uid));
+      setRenaming(false);
+      setUsernameInput('');
+      setMessage('Username-ul a fost schimbat. Prietenii te văd deja cu noul nume.');
+    } else if (result !== 'same') {
+      setMessage(
+        result === 'invalid'
+          ? 'Folosește 3–20 caractere: litere mici, cifre sau „_”.'
+          : 'Username-ul este deja folosit.',
+      );
+    } else {
+      setRenaming(false);
     }
     setBusy(false);
   };
@@ -97,7 +121,7 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
       <View>
         <Text style={s.heading}>Prieteni</Text>
         <Text style={s.note}>
-          Alege un username ca prietenii să te poată găsi. Nu se mai poate schimba după aceea.
+          Alege un username ca prietenii să te poată găsi. Îl poți schimba oricând din această secțiune.
         </Text>
         <TextInput
           style={s.input}
@@ -119,7 +143,33 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
   return (
     <View>
       <Text style={s.heading}>Prieteni</Text>
-      <Text style={s.note}>Username-ul tău: @{me.username}</Text>
+      <View style={s.nameRow}>
+        <Text style={s.note}>Username-ul tău: @{me.username}</Text>
+        <TouchableOpacity
+          onPress={() => {
+            setRenaming(value => !value);
+            setUsernameInput('');
+            setMessage('');
+          }}>
+          <Text style={s.muted}>{renaming ? 'Renunță' : 'Schimbă'}</Text>
+        </TouchableOpacity>
+      </View>
+      {renaming && (
+        <View style={s.addRow}>
+          <TextInput
+            style={[s.input, s.addInput]}
+            placeholder="username nou"
+            placeholderTextColor="#6F86A6"
+            autoCapitalize="none"
+            autoCorrect={false}
+            value={usernameInput}
+            onChangeText={setUsernameInput}
+          />
+          <TouchableOpacity style={s.addButton} disabled={busy || !usernameInput.trim()} onPress={rename}>
+            <Text style={s.primaryText}>Salvează</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <View style={s.addRow}>
         <TextInput
@@ -225,4 +275,5 @@ const s = StyleSheet.create({
   link: {fontSize: 15, color: '#75C9FF', fontWeight: '700'},
   muted: {fontSize: 15, color: '#8FA6C4', fontWeight: '600'},
   pending: {fontSize: 13, color: '#FFD27A'},
+  nameRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
 });
