@@ -68,6 +68,7 @@ class ArrivalService : Service(), LocationListener {
     private val gps by lazy { getSystemService(LocationManager::class.java) }
     private val handler = Handler(Looper.getMainLooper())
     private var alarm = JSONObject()
+    private var route: RoutePath? = null
     private var ringing = false
     private var inForeground = false
     private var lastFix = 0L
@@ -132,6 +133,7 @@ class ArrivalService : Service(), LocationListener {
             channels()
             val value = intent?.getStringExtra("alarm") ?: store().getString("active",null) ?: run {stopSelf();return START_NOT_STICKY}
             alarm=JSONObject(value)
+            route=RoutePath.parse(alarm.optJSONArray("route"))
             quiet()
             handler.removeCallbacksAndMessages(null)
             gps.removeUpdates(this)
@@ -159,11 +161,11 @@ class ArrivalService : Service(), LocationListener {
         val age=(SystemClock.elapsedRealtimeNanos()-point.elapsedRealtimeNanos)/1000000
         if(age !in 0L..20000L || point.accuracy>minOf(150.0,radius/2)) return
         lastFix=SystemClock.elapsedRealtime()
-        val out=FloatArray(1)
-        Location.distanceBetween(point.latitude,point.longitude,alarm.getDouble("latitude"),alarm.getDouble("longitude"),out)
-        val message=alarm.getString("name")+" · "+out[0].toInt()+" m în linie dreaptă"
+        val (left,onRoute)=distanceToGo(route,point.latitude,point.longitude,alarm.getDouble("latitude"),alarm.getDouble("longitude"))
+        val shown=if(left>=1000) String.format(java.util.Locale.US,"%.1f km",left/1000) else "${left.toInt()} m"
+        val message=alarm.getString("name")+" · "+shown+(if(onRoute) " pe traseu" else " în linie dreaptă")
         if(System.currentTimeMillis()<snoozeUntil) return
-        if(out[0]>radius) {notifyState(message);return}
+        if(left>radius) {notifyState(message);return}
         ringing=true
         gps.removeUpdates(this)
         store().edit().remove("active").putString("ringing",alarm.toString()).apply()

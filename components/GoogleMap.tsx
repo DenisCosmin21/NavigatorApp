@@ -6,6 +6,8 @@ import {
   Alert,
   Animated,
   NativeModules,
+  PermissionsAndroid,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -20,6 +22,7 @@ import {useMotionSensors} from './map/useMotionSensors';
 import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
 import {useLiveSharing} from './map/useLiveSharing';
+import {routePoints} from './map/routePoints';
 import {parkedAgo, useParking} from './map/useParking';
 import {MAX_SHARE_DURATION_MS, type FriendLocation} from '../services/social';
 import {LocationDetails} from './LocationDetails';
@@ -55,6 +58,20 @@ type GoogleMapProps = {
 const PlacesModule = NativeModules.PlacesModule as
   | PlacesNativeModule
   | undefined;
+
+function clock(ms: number) {
+  const d = new Date(ms);
+  return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/** "@ana · acum 2 min", plus "spre X · ajunge ~18:40" when they're on their way. */
+function friendLine(friend: FriendLocation) {
+  const ago = Math.max(0, Math.round((Date.now() - friend.updatedAt) / 60000));
+  let line = `@${friend.username} · acum ${ago} min`;
+  if (friend.dest) line += ` · spre ${friend.dest}`;
+  if (friend.eta && friend.eta > Date.now()) line += ` · ajunge ~${clock(friend.eta)}`;
+  return line;
+}
 
 
 export function GoogleMap({
@@ -138,7 +155,7 @@ export function GoogleMap({
       Alert.alert(
         'Oprești partajarea?',
         arrive
-          ? `Partajarea se oprește singură când ajungi la ${arrive.name} (cel mult încă ${minutes} min).`
+          ? `Ești pe drum spre ${arrive.name}${liveSharing.eta ? ` (ajungi ~${clock(liveSharing.eta)})` : ''}. Partajarea se oprește singură când ajungi (cel mult încă ${minutes} min).`
           : `Prietenii îți mai văd locația încă ${minutes} min.`,
         [
           {text: 'Continuă', style: 'cancel'},
@@ -149,25 +166,34 @@ export function GoogleMap({
     }
     // Android shows at most three buttons; tapping outside cancels.
     const target = destination;
+    const begin = async (durationMs: number, to?: typeof target) => {
+      try {
+        if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
+          // The ongoing "sharing" notification (with its Stop button) needs this.
+          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        }
+        const place = to
+          ? {latitude: to.latitude, longitude: to.longitude, name: to.name}
+          : undefined;
+        await liveSharing.start(durationMs, place, place ? routePoints(route, place) : null, route);
+      } catch (error) {
+        Alert.alert('Locație live', (error as Error)?.message || 'Nu am putut porni partajarea.');
+      }
+    };
+    const where = liveSharing.background
+      ? 'Merge și cu aplicația închisă; o notificare îți arată că partajezi.'
+      : 'Partajarea merge cât aplicația este deschisă.';
     Alert.alert(
       'Partajezi locația?',
       target
-        ? `Cât timp? „Până ajung” se oprește singur când ajungi la ${target.name} (cel mult 4 ore). Partajarea merge cât aplicația este deschisă.`
-        : 'Cât timp îți văd prietenii poziția? Partajarea merge cât aplicația este deschisă.',
+        ? `„Sunt pe drum”: prietenii văd unde mergi${route ? ' și când ajungi' : ''}; se oprește singur când ajungi la ${target.name} (cel mult 4 ore). ${where}`
+        : `Cât timp îți văd prietenii poziția? ${where}`,
       [
-        {text: '15 min', onPress: () => liveSharing.start(15 * 60000)},
-        {text: '1 oră', onPress: () => liveSharing.start(60 * 60000)},
+        {text: '15 min', onPress: () => begin(15 * 60000)},
+        {text: '1 oră', onPress: () => begin(60 * 60000)},
         target
-          ? {
-              text: 'Până ajung',
-              onPress: () =>
-                liveSharing.start(MAX_SHARE_DURATION_MS, {
-                  latitude: target.latitude,
-                  longitude: target.longitude,
-                  name: target.name,
-                }),
-            }
-          : {text: '4 ore', onPress: () => liveSharing.start(MAX_SHARE_DURATION_MS)},
+          ? {text: 'Sunt pe drum', onPress: () => begin(MAX_SHARE_DURATION_MS, target)}
+          : {text: '4 ore', onPress: () => begin(MAX_SHARE_DURATION_MS)},
       ],
       {cancelable: true},
     );
@@ -588,7 +614,7 @@ export function GoogleMap({
             key={'friend-' + friend.uid}
             coordinate={{latitude: friend.latitude, longitude: friend.longitude}}
             title={friend.displayName}
-            description={`@${friend.username} · acum ${Math.max(0, Math.round((Date.now() - friend.updatedAt) / 60000))} min`}
+            description={friendLine(friend)}
             pinColor="violet"
             onPress={() => navigateToFriend(friend)}
           />
@@ -872,6 +898,7 @@ export function GoogleMap({
       {alarmsVisible && (
         <Alarms
           destination={destination}
+          route={route}
           close={() => setAlarmsVisible(false)}
           preview={alarm => {
             setPreviewAlarm(alarm);

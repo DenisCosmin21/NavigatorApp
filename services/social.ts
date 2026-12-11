@@ -18,6 +18,9 @@ export type FriendLocation = Person & {
   longitude: number;
   updatedAt: number;
   until: number;
+  /** "Sunt pe drum": where they're heading and when they should arrive (ms). */
+  dest?: string;
+  eta?: number;
 };
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
@@ -177,12 +180,19 @@ export function watchFriends(myUid: string, onChange: (people: Person[]) => void
   });
 }
 
-export function shareLocation(myUid: string, latitude: number, longitude: number, until: number) {
+export function shareLocation(
+  myUid: string,
+  latitude: number,
+  longitude: number,
+  until: number,
+  dest?: string,
+) {
   return set(ref(db, 'live/' + myUid), {
     latitude,
     longitude,
     updatedAt: serverTimestamp(),
     until,
+    ...(dest ? {dest: dest.slice(0, 100)} : {}),
   });
 }
 
