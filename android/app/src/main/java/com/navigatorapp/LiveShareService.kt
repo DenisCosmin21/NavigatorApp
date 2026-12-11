@@ -27,7 +27,7 @@ private fun Context.shareStore() = getSharedPreferences("live_share", Context.MO
 class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
     override fun getName() = "LiveShare"
 
-    /** config: uid, dbUrl, dbQuery, tokenUrl, apiKey, idToken, refreshToken, until, dest?, route?, routeMeters?, routeSeconds? */
+    /** config: uid, paths, dbUrl, dbQuery, tokenUrl, apiKey, idToken, refreshToken, until, title?, sos?, meta?, dest?, route?, routeMeters?, routeSeconds? */
     @ReactMethod fun start(config: String, p: Promise) {
         try {
             val c = JSONObject(config)
@@ -53,7 +53,8 @@ class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBa
         val running = LiveShareService.running || starting
         val out = JSONObject().put("running", running).put("state", prefs.getString("state", ""))
         if (c != null && running) {
-            out.put("uid", c.optString("uid")).put("until", c.optLong("until"))
+            out.put("uid", c.optString("uid")).put("until", c.optLong("until")).put("sos", c.optBoolean("sos"))
+            c.optJSONObject("meta")?.let { out.put("meta", it) }
             c.optJSONObject("dest")?.let { out.put("dest", it) }
             if (prefs.contains("eta")) out.put("eta", prefs.getLong("eta", 0))
         }
@@ -89,7 +90,7 @@ class LiveShareService : Service(), LocationListener {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val stop = PendingIntent.getService(this, SHARE_ID, Intent(this, LiveShareService::class.java).setAction("stop"), flags)
         return b.setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("Prietenii îți văd locația")
+            .setContentTitle(config.optString("title", "Prietenii îți văd locația"))
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(PendingIntent.getActivity(this, SHARE_ID, Intent(this, MainActivity::class.java), flags))
             .setOngoing(true).setOnlyAlertOnce(true)
@@ -156,11 +157,12 @@ class LiveShareService : Service(), LocationListener {
             .put("updatedAt", JSONObject().put(".sv", "timestamp"))
             .put("until", config.getLong("until"))
         if (dest != null) body.put("dest", dest.optString("name").take(100))
+        if (config.optBoolean("sos")) body.put("sos", true)
         if (eta != null) body.put("eta", minOf(eta, config.getLong("until")))
         val etaText = eta?.let { " · ajungi ~${clock(it)}" } ?: ""
         if (eta != null) shareStore().edit().putLong("eta", eta).apply()
         net.execute {
-            val ok = request("PUT", body.toString())
+            val ok = paths().all { request("PUT", it, body.toString()) }
             handler.post {
                 if (stopping) return@post
                 if (ok) show((if (dest != null) "Spre ${dest.optString("name")}$etaText" else "Până la ${clock(config.getLong("until"))}") + " · actualizat ${clock(now)}")
@@ -169,10 +171,16 @@ class LiveShareService : Service(), LocationListener {
         }
     }
 
-    /** REST call on live/<uid>; refreshes the ID token first when needed. */
-    private fun request(method: String, body: String?): Boolean = try {
+    /** Where to publish: live/<uid> (friends) and/or glive/<gid>/<uid> (a group). */
+    private fun paths(): List<String> {
+        val list = config.optJSONArray("paths") ?: return listOf("live/" + config.getString("uid"))
+        return (0 until list.length()).map { list.getString(it) }
+    }
+
+    /** REST call on a path of the database; refreshes the ID token first when needed. */
+    private fun request(method: String, path: String, body: String?): Boolean = try {
         if (System.currentTimeMillis() > tokenExpires - 60_000L) refreshToken()
-        val url = config.getString("dbUrl") + "/live/" + config.getString("uid") + ".json?auth=" +
+        val url = config.getString("dbUrl") + "/" + path + ".json?auth=" +
             URLEncoder.encode(idToken, "UTF-8") + config.optString("dbQuery").let { if (it.isEmpty()) "" else "&$it" }
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = method
@@ -207,10 +215,10 @@ class LiveShareService : Service(), LocationListener {
         stopping = true
         gps.removeUpdates(this)
         handler.removeCallbacksAndMessages(null)
-        val hasConfig = config.has("uid")
+        val targets = if (config.has("uid")) paths() else emptyList()
         shareStore().edit().remove("config").remove("eta").putString("state", message).apply()
         net.execute {
-            if (hasConfig) request("DELETE", null)
+            targets.forEach { request("DELETE", it, null) }
             handler.post { stopSelf() }
         }
     }

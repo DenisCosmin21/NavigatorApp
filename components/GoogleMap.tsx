@@ -6,8 +6,6 @@ import {
   Alert,
   Animated,
   NativeModules,
-  PermissionsAndroid,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -22,9 +20,10 @@ import {useMotionSensors} from './map/useMotionSensors';
 import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
 import {useLiveSharing} from './map/useLiveSharing';
-import {routePoints} from './map/routePoints';
+import {clock, LivePanel} from './social/LivePanel';
+import {SosPanel} from './social/SosPanel';
 import {parkedAgo, useParking} from './map/useParking';
-import {MAX_SHARE_DURATION_MS, type FriendLocation} from '../services/social';
+import type {FriendLocation} from '../services/social';
 import {LocationDetails} from './LocationDetails';
 import {FavoritesList} from './FavoritesList';
 import {Alarms, useAlarm, type Alarm} from './Alarms';
@@ -59,15 +58,11 @@ const PlacesModule = NativeModules.PlacesModule as
   | PlacesNativeModule
   | undefined;
 
-function clock(ms: number) {
-  const d = new Date(ms);
-  return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
-}
-
 /** "@ana · acum 2 min", plus "spre X · ajunge ~18:40" when they're on their way. */
-function friendLine(friend: FriendLocation) {
+function friendLine(friend: FriendLocation & {groupName?: string}) {
   const ago = Math.max(0, Math.round((Date.now() - friend.updatedAt) / 60000));
   let line = `@${friend.username} · acum ${ago} min`;
+  if (friend.groupName) line = `${friend.groupName} · ${line}`;
   if (friend.dest) line += ` · spre ${friend.dest}`;
   if (friend.eta && friend.eta > Date.now()) line += ` · ajunge ~${clock(friend.eta)}`;
   return line;
@@ -112,6 +107,8 @@ export function GoogleMap({
     useFavoriteLocations();
   const [favoritesListVisible, setFavoritesListVisible] = useState(false);
   const [alarmsVisible, setAlarmsVisible] = useState(false);
+  const [liveVisible, setLiveVisible] = useState(false);
+  const [sosVisible, setSosVisible] = useState(false);
   const [previewAlarm, setPreviewAlarm] = useState<Alarm | null>(null);
   const activeAlarm = useAlarm();
   const shownAlarm = previewAlarm ?? activeAlarm;
@@ -138,66 +135,6 @@ export function GoogleMap({
   });
 
   const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation);
-
-  const handleShareLocation = () => {
-    if (!liveSharing.canShare) {
-      Alert.alert(
-        'Locație live',
-        auth.currentUser
-          ? 'Alege întâi un username în Cont → Prieteni.'
-          : 'Conectează-te ca să partajezi locația cu prietenii.',
-      );
-      return;
-    }
-    if (liveSharing.sharing) {
-      const minutes = Math.max(1, Math.round(((liveSharing.until ?? 0) - Date.now()) / 60000));
-      const arrive = liveSharing.arriveAt;
-      Alert.alert(
-        'Oprești partajarea?',
-        arrive
-          ? `Ești pe drum spre ${arrive.name}${liveSharing.eta ? ` (ajungi ~${clock(liveSharing.eta)})` : ''}. Partajarea se oprește singură când ajungi (cel mult încă ${minutes} min).`
-          : `Prietenii îți mai văd locația încă ${minutes} min.`,
-        [
-          {text: 'Continuă', style: 'cancel'},
-          {text: 'Oprește', style: 'destructive', onPress: liveSharing.stop},
-        ],
-      );
-      return;
-    }
-    // Android shows at most three buttons; tapping outside cancels.
-    const target = destination;
-    const begin = async (durationMs: number, to?: typeof target) => {
-      try {
-        if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-          // The ongoing "sharing" notification (with its Stop button) needs this.
-          await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-        }
-        const place = to
-          ? {latitude: to.latitude, longitude: to.longitude, name: to.name}
-          : undefined;
-        await liveSharing.start(durationMs, place, place ? routePoints(route, place) : null, route);
-      } catch (error) {
-        Alert.alert('Locație live', (error as Error)?.message || 'Nu am putut porni partajarea.');
-      }
-    };
-    const where = liveSharing.background
-      ? 'Merge și cu aplicația închisă; o notificare îți arată că partajezi.'
-      : 'Partajarea merge cât aplicația este deschisă.';
-    Alert.alert(
-      'Partajezi locația?',
-      target
-        ? `„Sunt pe drum”: prietenii văd unde mergi${route ? ' și când ajungi' : ''}; se oprește singur când ajungi la ${target.name} (cel mult 4 ore). ${where}`
-        : `Cât timp îți văd prietenii poziția? ${where}`,
-      [
-        {text: '15 min', onPress: () => begin(15 * 60000)},
-        {text: '1 oră', onPress: () => begin(60 * 60000)},
-        target
-          ? {text: 'Sunt pe drum', onPress: () => begin(MAX_SHARE_DURATION_MS, target)}
-          : {text: '4 ore', onPress: () => begin(MAX_SHARE_DURATION_MS)},
-      ],
-      {cancelable: true},
-    );
-  };
 
   const navigateToFriend = (friend: FriendLocation) => {
     selectDestination({
@@ -613,10 +550,20 @@ export function GoogleMap({
           <Marker
             key={'friend-' + friend.uid}
             coordinate={{latitude: friend.latitude, longitude: friend.longitude}}
-            title={friend.displayName}
+            title={friend.sos ? `SOS · ${friend.displayName}` : friend.displayName}
             description={friendLine(friend)}
-            pinColor="violet"
+            pinColor={friend.sos ? 'red' : 'violet'}
             onPress={() => navigateToFriend(friend)}
+          />
+        ))}
+        {liveSharing.groupLocations.map(member => (
+          <Marker
+            key={'group-' + member.groupId + '-' + member.uid}
+            coordinate={{latitude: member.latitude, longitude: member.longitude}}
+            title={member.displayName}
+            description={friendLine(member)}
+            pinColor="orange"
+            onPress={() => navigateToFriend(member)}
           />
         ))}
       </MapView>
@@ -769,15 +716,24 @@ export function GoogleMap({
 
       <TouchableOpacity
         style={[styles.favoritesFloating, {bottom: bottom + 340}]}
-        onPress={handleShareLocation}
-        accessibilityLabel={liveSharing.sharing ? 'Oprește partajarea locației' : 'Partajează locația cu prietenii'}>
+        onPress={() => setLiveVisible(true)}
+        accessibilityLabel="Locație live: prieteni și grupuri">
         <Text style={styles.favoritesFloatingText}>👥</Text>
         {liveSharing.sharing && <View style={styles.alarmActiveDot} />}
-        {liveSharing.friendLocations.length > 0 && (
+        {liveSharing.friendLocations.length + liveSharing.groupLocations.length > 0 && (
           <View style={styles.favoriteCountBadge}>
-            <Text style={styles.favoriteCountText}>{liveSharing.friendLocations.length}</Text>
+            <Text style={styles.favoriteCountText}>
+              {liveSharing.friendLocations.length + liveSharing.groupLocations.length}
+            </Text>
           </View>
         )}
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[styles.sosFloating, {bottom: bottom + 400}, liveSharing.sos && styles.sosFloatingActive]}
+        onPress={() => setSosVisible(true)}
+        accessibilityLabel={liveSharing.sos ? 'SOS activ' : 'SOS'}>
+        <Text style={styles.sosFloatingText}>SOS</Text>
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -892,6 +848,24 @@ export function GoogleMap({
           onToggleFavorite={handleToggleFavorite}
           onGetDirections={handleGetDirections}
           onClose={() => setDetailsVisible(false)}
+        />
+      )}
+
+      {liveVisible && (
+        <LivePanel
+          uid={auth.currentUser?.uid}
+          live={liveSharing}
+          destination={destination}
+          route={route}
+          close={() => setLiveVisible(false)}
+        />
+      )}
+
+      {sosVisible && (
+        <SosPanel
+          live={liveSharing}
+          location={currentLocation}
+          close={() => setSosVisible(false)}
         />
       )}
 
@@ -1291,4 +1265,19 @@ const styles = StyleSheet.create({
   },
   parkingPinText: {color: '#FFFFFF', fontSize: 17, fontWeight: '800'},
   parkingButtonText: {color: '#FFFFFF', fontSize: 24, fontWeight: '800'},
+  sosFloating: {
+    position: 'absolute',
+    left: 15,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#D7263D',
+    borderWidth: 2,
+    borderColor: '#FFB3BD',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+  },
+  sosFloatingActive: {borderColor: '#FFFFFF', borderWidth: 4},
+  sosFloatingText: {color: '#FFFFFF', fontSize: 16, fontWeight: '900'},
 });

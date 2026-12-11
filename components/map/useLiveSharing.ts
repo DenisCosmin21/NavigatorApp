@@ -1,16 +1,18 @@
-// V2/V3: share my location with friends and watch friends who are sharing theirs.
+// V2/V3: share my location with friends or a group, and watch who shares with me.
 // On Android the sharing runs in a native foreground service (LiveShareService), so it
 // keeps going in the background and with the app closed, and can carry an ETA
-// ("Sunt pe drum"). Elsewhere it falls back to foreground-only writes from JS.
+// ("Sunt pe drum") or an SOS flag. Elsewhere it falls back to foreground-only JS writes.
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {NativeModules} from 'react-native';
 
 import {auth} from '../../services/firebase';
 import type {RouteData} from '../../services/directionsService';
+import {watchGroupLocations, watchGroups, type Group, type GroupLocation} from '../../services/groups';
 import {
+  clearPosition,
   getPerson,
-  shareLocation,
-  stopSharing,
+  positionPath,
+  sharePosition,
   watchFriendLocations,
   watchFriends,
   watchRequestCount,
@@ -20,6 +22,16 @@ import {
 
 type Coordinates = {latitude: number; longitude: number};
 type Target = Coordinates & {name: string};
+/** Who sees me: all my friends, or one group. */
+export type Audience = {kind: 'friends'} | {kind: 'group'; groupId: string; groupName: string};
+export type ShareOptions = {
+  audience?: Audience;
+  /** "Sunt pe drum": stop on arrival there and publish an ETA. */
+  target?: Target;
+  route?: number[][] | null;
+  routeData?: RouteData | null;
+  sos?: boolean;
+};
 
 const native = NativeModules.LiveShare as
   | {
@@ -35,6 +47,7 @@ const ARRIVAL_RADIUS_M = 80;
 const DB_URL = 'https://navigatorapp-eu-7c42-ff547-default-rtdb.europe-west1.firebasedatabase.app';
 const TOKEN_URL = 'https://securetoken.googleapis.com/v1/token';
 const USE_EMULATOR = __DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === '1';
+const FRIENDS: Audience = {kind: 'friends'};
 
 export function distanceMeters(a: Coordinates, b: Coordinates) {
   const rad = Math.PI / 180;
@@ -46,19 +59,29 @@ export function distanceMeters(a: Coordinates, b: Coordinates) {
   return 2 * 6371000 * Math.asin(Math.sqrt(h));
 }
 
-/** Everything the native service needs to write live/<uid> on its own. */
-async function nativeConfig(
-  uid: string,
-  until: number,
-  target?: Target,
-  route?: number[][] | null,
-  routeData?: RouteData | null,
-) {
+const pathFor = (uid: string, audience: Audience) =>
+  positionPath(uid, audience.kind === 'group' ? audience.groupId : undefined);
+
+function titleFor(audience: Audience, sos?: boolean) {
+  if (sos) return 'SOS activ · prietenii îți văd locația';
+  return audience.kind === 'group'
+    ? `Grupul „${audience.groupName}” îți vede locația`
+    : 'Prietenii îți văd locația';
+}
+
+/** Everything the native service needs to write my position on its own. */
+async function nativeConfig(uid: string, until: number, options: ShareOptions) {
   const user = auth.currentUser;
   if (!user || user.uid !== uid) throw new Error('Conectează-te din nou.');
+  const audience = options.audience ?? FRIENDS;
+  const {target, route, routeData, sos} = options;
   return JSON.stringify({
     uid,
     until,
+    paths: [pathFor(uid, audience)],
+    title: titleFor(audience, sos),
+    sos: !!sos,
+    meta: {audience},
     idToken: await user.getIdToken(),
     refreshToken: user.refreshToken,
     apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY ?? 'emulator',
@@ -76,10 +99,14 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   const [hasUsername, setHasUsername] = useState(false);
   const [friends, setFriends] = useState<Person[]>([]);
   const [friendLocations, setFriendLocations] = useState<FriendLocation[]>([]);
+  const [groups, setGroups] = useState<Group[] | null>(null);
+  const [groupLocations, setGroupLocations] = useState<GroupLocation[]>([]);
   const [requestCount, setRequestCount] = useState(0);
   const [until, setUntil] = useState<number | null>(null);
   const [arriveAt, setArriveAt] = useState<Target | null>(null);
   const [eta, setEta] = useState<number | null>(null);
+  const [audience, setAudience] = useState<Audience>(FRIENDS);
+  const [sos, setSos] = useState(false);
   const lastWriteRef = useRef(0);
 
   useEffect(() => {
@@ -90,16 +117,20 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
         if (active) setHasUsername(person !== null);
       })
       .catch(() => {});
-    const stop = watchFriends(uid, list => {
+    const stopFriends = watchFriends(uid, list => {
       if (active) setFriends(list);
     });
     const stopCount = watchRequestCount(uid, count => {
       if (active) setRequestCount(count);
     });
+    const stopGroups = watchGroups(uid, list => {
+      if (active) setGroups(list);
+    });
     return () => {
       active = false;
-      stop();
+      stopFriends();
       stopCount();
+      stopGroups();
     };
   }, [uid]);
 
@@ -110,6 +141,23 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     }
     return watchFriendLocations(friends, setFriendLocations);
   }, [friends]);
+
+  useEffect(() => {
+    if (!uid || !groups?.length) {
+      setGroupLocations([]);
+      return;
+    }
+    return watchGroupLocations(uid, groups, setGroupLocations);
+  }, [uid, groups]);
+
+  const reset = useCallback(() => {
+    setUntil(null);
+    setArriveAt(null);
+    setEta(null);
+    setAudience(FRIENDS);
+    setSos(false);
+    lastWriteRef.current = 0;
+  }, []);
 
   // Native: mirror the service's state (it may have been started before the app
   // was reopened, or stopped on its own on arrival / from the notification).
@@ -124,10 +172,10 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
           setUntil(s.until);
           setArriveAt(s.dest ?? null);
           setEta(s.eta ?? null);
+          setAudience(s.meta?.audience ?? FRIENDS);
+          setSos(!!s.sos);
         } else {
-          setUntil(null);
-          setArriveAt(null);
-          setEta(null);
+          reset();
         }
       } catch {}
     };
@@ -137,35 +185,35 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
       active = false;
       clearInterval(timer);
     };
-  }, [uid]);
+  }, [uid, reset]);
 
   const stop = useCallback(() => {
-    setUntil(null);
-    setArriveAt(null);
-    setEta(null);
-    lastWriteRef.current = 0;
+    const path = uid ? pathFor(uid, audience) : null;
+    reset();
     if (native) native.stop().catch(() => {});
-    if (uid) stopSharing(uid).catch(() => {});
-  }, [uid]);
+    if (path) clearPosition(path).catch(() => {});
+  }, [uid, audience, reset]);
 
-  /** Share for durationMs; with a target, also stop on arrival there (and publish an ETA). */
+  /** Share for durationMs with friends (default) or a group. */
   const start = useCallback(
-    async (
-      durationMs: number,
-      target?: Target,
-      route?: number[][] | null,
-      routeData?: RouteData | null,
-    ) => {
+    async (durationMs: number, options: ShareOptions = {}) => {
       const end = Date.now() + durationMs;
+      const next = options.audience ?? FRIENDS;
+      // Switching audience: the old position must not stay visible to the old one.
+      if (uid && until !== null && pathFor(uid, audience) !== pathFor(uid, next)) {
+        clearPosition(pathFor(uid, audience)).catch(() => {});
+      }
       if (native && uid) {
-        await native.start(await nativeConfig(uid, end, target, route, routeData));
+        await native.start(await nativeConfig(uid, end, options));
       }
       setUntil(end);
-      setArriveAt(target ?? null);
+      setArriveAt(options.target ?? null);
       setEta(null);
+      setAudience(next);
+      setSos(!!options.sos);
       lastWriteRef.current = 0;
     },
-    [uid],
+    [uid, until, audience],
   );
 
   // JS fallback (no native service): publish my position (throttled) while the app is open.
@@ -180,10 +228,11 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     const now = Date.now();
     if (now - lastWriteRef.current < WRITE_INTERVAL_MS) return;
     lastWriteRef.current = now;
-    shareLocation(uid, location.latitude, location.longitude, until, arriveAt?.name).catch(
-      () => {},
-    );
-  }, [uid, until, location, arriveAt, stop]);
+    sharePosition(pathFor(uid, audience), location.latitude, location.longitude, until, {
+      dest: arriveAt?.name,
+      sos,
+    }).catch(() => {});
+  }, [uid, until, location, arriveAt, audience, sos, stop]);
 
   // JS fallback: auto-stop when the time is over (the native service does this itself).
   useEffect(() => {
@@ -194,9 +243,11 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
 
   // JS fallback: leaving the map (sign-out, app closed) stops sharing.
   // Native: closing the app keeps sharing; only signing out stops it.
+  const pathRef = useRef<string | null>(null);
+  pathRef.current = uid && until !== null ? pathFor(uid, audience) : null;
   useEffect(() => {
     return () => {
-      if (uid && !native) stopSharing(uid).catch(() => {});
+      if (!native && pathRef.current) clearPosition(pathRef.current).catch(() => {});
     };
   }, [uid]);
   useEffect(() => {
@@ -206,6 +257,19 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     });
   }, []);
 
+  // A group I'm sharing with disappeared (deleted, or I left): stop sharing with it.
+  // (groups is null until the list has loaded.)
+  useEffect(() => {
+    if (groups && until !== null && audience.kind === 'group' && !groups.some(g => g.id === audience.groupId)) {
+      stop();
+    }
+  }, [groups, until, audience, stop]);
+
+  // Someone sharing both with all friends and in a group shows once (the friends marker wins).
+  const shownGroupLocations = groupLocations.filter(
+    g => !friendLocations.some(f => f.uid === g.uid),
+  );
+
   return {
     canShare: !!uid && hasUsername,
     sharing: until !== null,
@@ -213,9 +277,14 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     until,
     arriveAt,
     eta,
+    audience,
+    sos,
     start,
     stop,
+    friends,
+    groups: groups ?? [],
     friendLocations,
+    groupLocations: shownGroupLocations,
     requestCount: uid ? requestCount : 0,
   };
 }

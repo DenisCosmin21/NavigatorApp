@@ -1,4 +1,4 @@
-// V2: usernames, friends and live location sharing (Realtime Database).
+// V2/V3: usernames, friends and live location sharing (Realtime Database).
 // Security lives in database.rules.json; see scripts/test-v2-rules.mjs.
 import {
   get,
@@ -21,6 +21,8 @@ export type FriendLocation = Person & {
   /** "Sunt pe drum": where they're heading and when they should arrive (ms). */
   dest?: string;
   eta?: number;
+  /** SOS: they asked for help. */
+  sos?: boolean;
 };
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
@@ -180,20 +182,30 @@ export function watchFriends(myUid: string, onChange: (people: Person[]) => void
   });
 }
 
-export function shareLocation(
-  myUid: string,
+/** Where a position is published: live/<uid> (all friends) or glive/<gid>/<uid> (a group). */
+export function positionPath(myUid: string, groupId?: string) {
+  return groupId ? `glive/${groupId}/${myUid}` : 'live/' + myUid;
+}
+
+export function sharePosition(
+  path: string,
   latitude: number,
   longitude: number,
   until: number,
-  dest?: string,
+  extra: {dest?: string; sos?: boolean} = {},
 ) {
-  return set(ref(db, 'live/' + myUid), {
+  return set(ref(db, path), {
     latitude,
     longitude,
     updatedAt: serverTimestamp(),
     until,
-    ...(dest ? {dest: dest.slice(0, 100)} : {}),
+    ...(extra.dest ? {dest: extra.dest.slice(0, 100)} : {}),
+    ...(extra.sos ? {sos: true} : {}),
   });
+}
+
+export function clearPosition(path: string) {
+  return remove(ref(db, path));
 }
 
 export function stopSharing(myUid: string) {

@@ -1,4 +1,4 @@
-// Rules test for V2 (usernames, friends, live). Needs: firebase emulators:start --only auth,database
+// Rules test for V2/V3 (usernames, friends, live, groups, SOS). Needs: firebase emulators:start --only auth,database
 const P = 'navigatorapp-eu-7c42-ff547';
 const DB = `http://127.0.0.1:9000`, NS = `ns=${P}-default-rtdb`;
 const TS = {'.sv': 'timestamp'};
@@ -58,6 +58,32 @@ await expect('X deletes A name', false, op(x, 'PATCH', '', {[`usernames/${an}`]:
 await expect('A changes username atomically', true, op(a, 'PATCH', '', {[`usernames/${an}2`]: a.uid, [`usernames/${an}`]: null, [`people/${a.uid}/username`]: `${an}2`}));
 await expect('B still sees A as friend after rename', true, op(b, 'GET', `live/${a.uid}`));
 await expect('X takes the freed old name', true, op(x, 'PATCH', '', {[`usernames/${an}`]: x.uid, [`usernames/${xn}`]: null, [`people/${x.uid}/username`]: an}));
+// V3 stage 3: SOS flag, groups (outing with several friends, all on one map)
+await expect('A shares with SOS flag', true, op(a, 'PUT', `live/${a.uid}`, {latitude: 44.4, longitude: 26.1, updatedAt: TS, until: Date.now() + 3600000, sos: true}));
+await expect('SOS flag not boolean', false, op(a, 'PUT', `live/${a.uid}`, {latitude: 44.4, longitude: 26.1, updatedAt: TS, until: Date.now() + 3600000, sos: 'yes'}));
+const c = await signUp(`c${Date.now()}@t.test`), cn = `cris${sa}`;
+await claim(c, cn, 'Cris');
+await op(a, 'PATCH', '', {[`requests/${c.uid}/${a.uid}`]: {createdAt: TS}, [`sent/${a.uid}/${c.uid}`]: true});
+await op(c, 'PATCH', '', {[`friends/${c.uid}/${a.uid}`]: true, [`friends/${a.uid}/${c.uid}`]: true, [`requests/${c.uid}/${a.uid}`]: null, [`sent/${a.uid}/${c.uid}`]: null});
+const g = `g${sa}`, group = (owner, members) => ({name: 'Ieșire', owner, createdAt: TS, members: Object.fromEntries(members.map(m => [m, true]))});
+await expect('A creates group with non-friend X', false, op(a, 'PATCH', '', {[`groups/${g}x`]: group(a.uid, [a.uid, x.uid]), [`myGroups/${a.uid}/${g}x`]: true}));
+await expect('X creates group as A', false, op(x, 'PUT', `groups/${g}y`, group(a.uid, [a.uid])));
+await expect('A creates group with B and C', true, op(a, 'PATCH', '', {[`groups/${g}`]: group(a.uid, [a.uid, b.uid, c.uid]), [`myGroups/${a.uid}/${g}`]: true, [`myGroups/${b.uid}/${g}`]: true, [`myGroups/${c.uid}/${g}`]: true}));
+await expect('B reads the group', true, op(b, 'GET', `groups/${g}`));
+await expect('X reads the group', false, op(x, 'GET', `groups/${g}`));
+await expect('B reads own group list', true, op(b, 'GET', `myGroups/${b.uid}`));
+await expect('A adds group to X list', false, op(a, 'PUT', `myGroups/${x.uid}/${g}`, true));
+await expect('B shares in the group', true, op(b, 'PUT', `glive/${g}/${b.uid}`, {latitude: 44.4, longitude: 26.1, updatedAt: TS, until: Date.now() + 3600000}));
+await expect('C (not B friend) sees B in group', true, op(c, 'GET', `glive/${g}`));
+await expect('X reads group positions', false, op(x, 'GET', `glive/${g}`));
+await expect('B writes C group position', false, op(b, 'PUT', `glive/${g}/${c.uid}`, {latitude: 1, longitude: 1, updatedAt: TS, until: Date.now()}));
+await expect('X writes into the group', false, op(x, 'PUT', `glive/${g}/${x.uid}`, {latitude: 1, longitude: 1, updatedAt: TS, until: Date.now()}));
+await expect('B renames the group', false, op(b, 'PUT', `groups/${g}/name`, 'Al meu'));
+await expect('A (owner) leaves own group', false, op(a, 'DELETE', `groups/${g}/members/${a.uid}`));
+await expect('B leaves the group', true, op(b, 'PATCH', '', {[`groups/${g}/members/${b.uid}`]: null, [`myGroups/${b.uid}/${g}`]: null, [`glive/${g}/${b.uid}`]: null}));
+await expect('B reads group positions after leaving', false, op(b, 'GET', `glive/${g}`));
+await expect('A deletes the group', true, op(a, 'PATCH', '', {[`groups/${g}`]: null, [`glive/${g}`]: null, [`myGroups/${a.uid}/${g}`]: null, [`myGroups/${c.uid}/${g}`]: null}));
+await expect('C reads deleted group', false, op(c, 'GET', `groups/${g}`));
 await expect('A removes B as friend', true, op(a, 'PATCH', '', {[`friends/${a.uid}/${b.uid}`]: null, [`friends/${b.uid}/${a.uid}`]: null}));
 await expect('B reads A live after unfriend', false, op(b, 'GET', `live/${a.uid}`));
 await expect('A stops sharing', true, op(a, 'DELETE', `live/${a.uid}`));
