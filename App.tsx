@@ -12,6 +12,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {GoogleMap} from './components/GoogleMap';
 import {AuthScreen} from './components/auth/AuthScreen';
 import {Onboarding, useOnboarding} from './components/Onboarding';
+import {DialogHost, ToastHost} from './components/ui/Dialog';
 import {auth, saveProfile} from './services/firebase';
 import {onAuthStateChanged} from 'firebase/auth';
 import type {Destination} from './components/search/DestinationSearch';
@@ -129,6 +130,9 @@ function App() {
             onReplayIntro={onboarding.replay}
           />
         )}
+
+        <ToastHost />
+        <DialogHost />
 
         {showSplash && (
           <Animated.View

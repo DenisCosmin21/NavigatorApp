@@ -2,7 +2,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  Alert,
   NativeModules,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -14,6 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import {Alert} from './ui/Dialog';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 const DONE_KEY = '@navigator_onboarding_v1';

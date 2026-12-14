@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {Alert,Text,TextInput,View,NativeModules,PermissionsAndroid,Platform,Linking} from 'react-native';
+import {Text, TextInput, View, NativeModules, PermissionsAndroid, Platform, Linking} from 'react-native';
+import {Alert} from './ui/Dialog';
 import {Panel,Btn,ui} from './Panel';
 import {FEATURE} from './theme';
 import type {Destination} from './search/DestinationSearch';

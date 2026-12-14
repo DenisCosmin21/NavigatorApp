@@ -3,7 +3,6 @@ import {openDirections} from '../services/navigationService';
 import {auth, rememberDestination} from '../services/firebase';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  Alert,
   Animated,
   Linking,
   NativeModules,
@@ -14,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {Alert, toast} from './ui/Dialog';
 import MapView, {Circle, Marker, Polyline, PROVIDER_GOOGLE} from 'react-native-maps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
@@ -133,7 +133,7 @@ export function GoogleMap({
 
   const [focusSearch] = useState(0);
 
-  const {favorites, favoritesLoading, isFavorite, toggleFavorite} =
+  const {favorites, favoritesLoading, isFavorite, toggleFavorite, setNamedFavorite} =
     useFavoriteLocations();
   const [favoritesListVisible, setFavoritesListVisible] = useState(false);
   const [alarmsVisible, setAlarmsVisible] = useState(false);
@@ -206,24 +206,48 @@ export function GoogleMap({
   const saveParkingHere = () => {
     const here = lastLocationRef.current;
     if (!here) {
-      Alert.alert('Parcare', 'Locația curentă nu este încă disponibilă.');
+      toast('Încă nu știu unde ești. Așteaptă semnalul GPS.', {icon: 'crosshairs-question', color: FEATURE.alarms});
       return;
     }
+    const hadSpot = !!parking.spot;
     parking
       .save(here.latitude, here.longitude)
-      .then(trips.recordParking)
-      .catch(() => Alert.alert('Parcare', 'Nu am putut salva locul.'));
+      .then(() => {
+        trips.recordParking();
+        toast('Am salvat locul mașinii', {
+          icon: 'car',
+          color: FEATURE.parking,
+          // A new spot can be undone; replacing an old one is done from the panel, on purpose.
+          ...(hadSpot ? {} : {action: {label: 'Anulează', onPress: () => parking.clear().catch(() => {})}}),
+        });
+      })
+      .catch(() => toast('Nu am putut salva locul.', {icon: 'alert-circle', color: FEATURE.sos}));
   };
 
+  // No car saved yet: one tap saves it (with „Anulează”); otherwise the parking panel.
   const handleParking = () => {
     if (!parking.spot) {
-      Alert.alert('Ai parcat?', 'Salvez locul unde ești acum ca să te pot duce înapoi la mașină.', [
-        {text: 'Anulează', style: 'cancel'},
-        {text: 'Salvează locul', onPress: saveParkingHere},
-      ]);
+      saveParkingHere();
       return;
     }
     setParkingVisible(true);
+  };
+
+  // „Setează Acasă”: where I am now, or the place selected on the map.
+  const setHome = () => {
+    const save = (point: {latitude: number; longitude: number} | null) => {
+      if (!point) {
+        toast('Încă nu știu unde ești. Așteaptă semnalul GPS.', {icon: 'crosshairs-question', color: FEATURE.alarms});
+        return;
+      }
+      setNamedFavorite('Acasă', point.latitude, point.longitude)
+        .then(() => toast('Acasă e salvat. O atingere și pornești spre casă.', {icon: 'home', color: FEATURE.home}))
+        .catch(() => toast('Nu am putut salva Acasă.', {icon: 'alert-circle', color: FEATURE.sos}));
+    };
+    Alert.alert('Setează Acasă', destination ? `Folosesc locul ales (${destination.name}) sau unde ești acum?` : 'Salvez ca Acasă locul unde ești acum? Poți alege și o adresă: caut-o sus, apoi apasă din nou „Setează Acasă”.', [
+      {text: 'Anulează', style: 'cancel'},
+      ...(destination ? [{text: 'Unde sunt acum', onPress: () => save(lastLocationRef.current)}, {text: 'Locul ales', onPress: () => save(destination)}] : [{text: 'Unde sunt acum', onPress: () => save(lastLocationRef.current)}]),
+    ]);
   };
 
   useEffect(() => {
@@ -358,7 +382,7 @@ export function GoogleMap({
     try {
       await toggleFavorite(destination);
     } catch (error) {
-      Alert.alert('Favorite', 'Nu am putut salva loca?ia.');
+      toast('Nu am putut salva locația.', {icon: 'alert-circle', color: FEATURE.sos});
       console.warn('Favorites error:', error);
     }
   };
@@ -377,10 +401,7 @@ export function GoogleMap({
   // Step 1: compute the route and preview it on the map.
   const handleGetDirections = async () => {
     if (!destination || !lastLocationRef.current) {
-      Alert.alert(
-        'Traseu',
-        'Locația curentă nu este încă disponibilă.',
-      );
+      toast('Încă nu știu unde ești. Așteaptă semnalul GPS.', {icon: 'crosshairs-question', color: FEATURE.alarms});
       return;
     }
 
@@ -416,10 +437,7 @@ export function GoogleMap({
       }
     } catch (error) {
       console.warn('Route error:', error);
-      Alert.alert(
-        'Traseu',
-        'Nu am putut calcula traseul. Verifică conexiunea și încearcă din nou.',
-      );
+      toast('Nu am putut calcula traseul. Verifică internetul și încearcă din nou.', {icon: 'wifi-off', color: FEATURE.sos});
     } finally {
       setRouteLoading(false);
     }
@@ -434,6 +452,9 @@ export function GoogleMap({
 
     try {
       const uid = auth.currentUser?.uid;
+      // Tell first: the trip continues in Google Maps, outside this app.
+      toast('Se deschide Google Maps pentru navigare…', {icon: 'google-maps', color: FEATURE.route});
+      await new Promise<void>(done => setTimeout(() => done(), 900));
       await openDirections(lastLocationRef.current, {
         latitude: destination.latitude,
         longitude: destination.longitude,
@@ -447,12 +468,12 @@ export function GoogleMap({
 
       if (uid) {
         rememberDestination(uid, destination).catch(() =>
-          Alert.alert('Istoric', 'Destinația nu a putut fi salvată.'),
+          toast('Destinația nu a putut fi salvată în istoric.', {icon: 'history', color: FEATURE.alarms}),
         );
       }
     } catch (error) {
       console.warn('Navigation error:', error);
-      Alert.alert('Traseu', 'Nu am putut deschide Google Maps.');
+      toast('Nu am putut deschide Google Maps. E instalat?', {icon: 'alert-circle', color: FEATURE.sos});
     }
   };
 
@@ -504,15 +525,21 @@ export function GoogleMap({
 
   // Shortcuts under the search bar: home first, then the car, then other favorites.
   const homeFavorite = favorites.find(item => /^acas/i.test(item.name.trim()));
-  const shortcuts = [
-    ...(homeFavorite ? [{key: 'home', label: 'Acasă', icon: 'home' as const, color: FEATURE.home, place: homeFavorite}] : []),
-    ...(parking.spot
-      ? [{key: 'car', label: 'Mașina', icon: 'car' as const, color: FEATURE.parking, place: {name: 'Mașina mea', ...parking.spot}}]
-      : []),
+  // Without a home or a parked car, the chip is the action that sets it („Setează Acasă”, „Am parcat”).
+  const goTo = (key: string, place: {name: string; latitude: number; longitude: number}) => () =>
+    selectDestination({id: 'shortcut-' + key, name: place.name, latitude: place.latitude, longitude: place.longitude});
+  type Shortcut = {key: string; label: string; icon: 'home' | 'home-plus' | 'car' | 'parking' | 'star'; color: string; press: () => void; action?: boolean};
+  const shortcuts: Shortcut[] = [
+    homeFavorite
+      ? {key: 'home', label: 'Acasă', icon: 'home', color: FEATURE.home, press: goTo('home', homeFavorite)}
+      : {key: 'set-home', label: 'Setează Acasă', icon: 'home-plus', color: FEATURE.home, press: setHome, action: true},
+    parking.spot
+      ? {key: 'car', label: 'Mașina', icon: 'car', color: FEATURE.parking, press: goTo('car', {name: 'Mașina mea', ...parking.spot})}
+      : {key: 'park', label: 'Am parcat', icon: 'parking', color: FEATURE.parking, press: saveParkingHere, action: true},
     ...favorites
       .filter(item => item !== homeFavorite)
       .slice(0, 3)
-      .map(item => ({key: 'fav-' + item.latitude + item.longitude, label: item.name, icon: 'star' as const, color: FEATURE.favorites, place: item})),
+      .map(item => ({key: 'fav-' + item.latitude + item.longitude, label: item.name, icon: 'star' as const, color: FEATURE.favorites, press: goTo('fav', item)})),
   ];
 
   if (initialLocation === null) {
@@ -738,18 +765,16 @@ export function GoogleMap({
             <TouchableOpacity
               key={item.key}
               activeOpacity={0.8}
-              onPress={() =>
-                selectDestination({
-                  id: 'shortcut-' + item.key,
-                  name: item.place.name,
-                  latitude: item.place.latitude,
-                  longitude: item.place.longitude,
-                })
-              }
-              style={[styles.shortcut, {backgroundColor: item.color}]}
-              accessibilityLabel={'Mergi la ' + item.label}>
-              <MaterialCommunityIcons name={item.icon} size={15} color="#FFFFFF" />
-              <Text style={styles.shortcutText} numberOfLines={1}>
+              onPress={item.press}
+              style={[
+                styles.shortcut,
+                item.action
+                  ? {backgroundColor: t.chrome, borderWidth: 1.5, borderColor: item.color}
+                  : {backgroundColor: item.color},
+              ]}
+              accessibilityLabel={item.action ? item.label : 'Mergi la ' + item.label}>
+              <MaterialCommunityIcons name={item.icon} size={15} color={item.action ? item.color : '#FFFFFF'} />
+              <Text style={[styles.shortcutText, item.action && {color: t.text}]} numberOfLines={1}>
                 {item.label}
               </Text>
             </TouchableOpacity>
@@ -874,7 +899,9 @@ export function GoogleMap({
           </Text>
           <TouchableOpacity
             onPress={handleStartNavigation}
-            style={styles.routeStartButton}>
+            style={styles.routeStartButton}
+            accessibilityLabel="Start: navigarea continuă în Google Maps">
+            <MaterialCommunityIcons name="google-maps" size={15} color="#FFFFFF" />
             <Text style={styles.routeBadgeText}>Start</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setRoute(null)}>
@@ -1476,6 +1503,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   routeStartButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: '#1E6FEA',
     borderRadius: 10,
     paddingHorizontal: 12,

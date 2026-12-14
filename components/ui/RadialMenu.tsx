@@ -3,6 +3,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Pressable, StyleSheet, Text, View} from 'react-native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {FEATURE, useTheme} from '../theme';
 
@@ -35,6 +36,34 @@ export function RadialMenu({items, bottom, badge}: {items: MenuItem[]; bottom: n
   const spin = useRef(new Animated.Value(0)).current;
   const scrim = useRef(new Animated.Value(0)).current;
   const sats = useRef(items.map(() => new Animated.Value(0))).current;
+  // First runs: a bubble points at the ball until it has been opened once.
+  const [hint, setHint] = useState(false);
+  const hintFade = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    let alive = true;
+    const timer = setTimeout(() => {
+      AsyncStorage.getItem(HINT_KEY)
+        .then(seen => {
+          if (!alive || seen) return;
+          setHint(true);
+          Animated.timing(hintFade, {toValue: 1, duration: 300, useNativeDriver: true}).start();
+        })
+        .catch(() => {});
+    }, 1800);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [hintFade]);
+
+  const toggle = () => {
+    if (hint) {
+      setHint(false);
+      AsyncStorage.setItem(HINT_KEY, '1').catch(() => {});
+    }
+    setOpen(value => !value);
+  };
 
   useEffect(() => {
     Animated.parallel([
@@ -102,8 +131,15 @@ export function RadialMenu({items, bottom, badge}: {items: MenuItem[]; bottom: n
         );
       })}
 
+      {hint && !open ? (
+        <Animated.View pointerEvents="none" style={[styles.hint, {bottom: bottom + BALL / 2 - 21, opacity: hintFade}]}>
+          <Text style={styles.hintText}>Toate funcțiile sunt aici</Text>
+          <View style={styles.hintTail} />
+        </Animated.View>
+      ) : null}
+
       <Pressable
-        onPress={() => setOpen(value => !value)}
+        onPress={toggle}
         accessibilityRole="button"
         accessibilityLabel={open ? 'Închide meniul' : 'Meniu: prieteni, parcare, favorite, alarme, statistici, funcții'}
         style={({pressed}) => [styles.ball, {bottom, transform: [{scale: pressed ? 0.92 : 1}]}]}>
@@ -117,7 +153,29 @@ export function RadialMenu({items, bottom, badge}: {items: MenuItem[]; bottom: n
   );
 }
 
+const HINT_KEY = '@navigator_hint_menu_v1';
+
 const styles = StyleSheet.create({
+  hint: {
+    position: 'absolute',
+    right: 18 + BALL + 12,
+    height: 42,
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 21,
+    paddingHorizontal: 16,
+    elevation: 9,
+  },
+  hintText: {color: '#111827', fontSize: 14, fontWeight: '800'},
+  hintTail: {
+    position: 'absolute',
+    right: -6,
+    top: 15,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    transform: [{rotate: '45deg'}],
+  },
   ball: {
     position: 'absolute',
     right: 18,

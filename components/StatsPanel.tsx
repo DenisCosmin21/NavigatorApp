@@ -1,6 +1,7 @@
 // V3: trip statistics (everything stays on this phone).
 import React, {useEffect, useRef} from 'react';
-import {Alert, Animated, StyleSheet, Text, View} from 'react-native';
+import {Animated, StyleSheet, Text, View} from 'react-native';
+import {Alert} from './ui/Dialog';
 
 import {Btn, Panel} from './Panel';
 import {FEATURE, themed} from './theme';

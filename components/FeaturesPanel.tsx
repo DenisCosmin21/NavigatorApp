@@ -2,7 +2,8 @@
 // plus shortcuts (SOS contacts, alarms, widget, account, the intro again).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
-import {Alert, Animated, NativeModules, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Animated, NativeModules, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Alert} from './ui/Dialog';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 
 import {Panel} from './Panel';

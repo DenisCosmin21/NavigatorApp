@@ -3,7 +3,8 @@
 // still presses Send in the SMS app: nothing is sent without them.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useState} from 'react';
-import {Alert, Linking, Text, TextInput, TouchableOpacity, View, StyleSheet} from 'react-native';
+import {Linking, Text, TextInput, TouchableOpacity, View, StyleSheet} from 'react-native';
+import {Alert} from '../ui/Dialog';
 
 import {Btn, Panel, ui} from '../Panel';
 import {FEATURE} from '../theme';

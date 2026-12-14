@@ -84,10 +84,23 @@ export function useFavoriteLocations() {
     }
   };
 
+  /** Saves (or replaces) a favorite under a given name, e.g. „Acasă”. */
+  const setNamedFavorite = async (
+    name: string,
+    latitude: number,
+    longitude: number,
+  ): Promise<void> => {
+    const same = favorites.find(item => item.name.trim().toLowerCase() === name.toLowerCase());
+    if (same) await removeFavorite(same.latitude, same.longitude);
+    if (isFavorite({id: '', name, latitude, longitude})) await removeFavorite(latitude, longitude);
+    setFavorites(await addFavorite({name, latitude, longitude}));
+  };
+
   return {
     favorites,
     favoritesLoading,
     isFavorite,
     toggleFavorite,
+    setNamedFavorite,
   };
 }

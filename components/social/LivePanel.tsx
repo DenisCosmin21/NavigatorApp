@@ -1,6 +1,7 @@
 // V3: "Locație live" panel - share with all friends or with a group, and manage groups.
 import React, {useState} from 'react';
-import {Alert, PermissionsAndroid, Platform, Share, Text, TextInput, View} from 'react-native';
+import {PermissionsAndroid, Platform, Share, Text, TextInput, View} from 'react-native';
+import {Alert} from '../ui/Dialog';
 
 import {Btn, Panel, ui} from '../Panel';
 import {FEATURE} from '../theme';

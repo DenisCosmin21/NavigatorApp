@@ -1,7 +1,8 @@
 // V3 zone alerts: "Locurile mele" (Acasă, Birou…). While I share my location, the people who
 // see me get "Ana a ajuns Acasă" / "Ana a plecat de la Birou".
 import React, {useState} from 'react';
-import {Alert, Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Pressable, StyleSheet, Text, TextInput, View} from 'react-native';
+import {Alert} from './ui/Dialog';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 
 import {Btn, Panel} from './Panel';

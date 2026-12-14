@@ -1,7 +1,6 @@
 
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -14,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {Alert} from '../ui/Dialog';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile} from 'firebase/auth';
 import {auth, saveProfile} from '../../services/firebase';

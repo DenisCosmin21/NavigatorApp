@@ -1,6 +1,7 @@
 // V2: username, friend requests and friends list, shown inside the Account screen.
 import React, {useEffect, useState} from 'react';
-import {ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Alert} from '../ui/Dialog';
 
 import {
   acceptFriendRequest,
