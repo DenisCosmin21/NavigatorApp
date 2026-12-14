@@ -21,6 +21,8 @@ import {FEATURE, themed, useTheme} from './theme';
 import {RadialMenu} from './ui/RadialMenu';
 import {FeaturesPanel} from './FeaturesPanel';
 import {ParkingPanel} from './ParkingPanel';
+import {StatsPanel} from './StatsPanel';
+import {useTripStats} from './map/useTripStats';
 import {PREF, usePref} from '../services/prefs';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
 import {LocatingScreen} from './map/LocatingScreen';
@@ -95,6 +97,7 @@ export function GoogleMap({
   const dyn = useMapStyles();
   const [featuresVisible, setFeaturesVisible] = useState(false);
   const [parkingVisible, setParkingVisible] = useState(false);
+  const [statsVisible, setStatsVisible] = useState(false);
   const [parkingTimer, setParkingTimer] = usePref(PREF.parkingTimer);
   const [arrivalNotify, setArrivalNotify] = usePref(PREF.arrivalNotify);
 
@@ -181,6 +184,7 @@ export function GoogleMap({
   };
 
   const parking = useParking();
+  const trips = useTripStats(currentLocation, speedKmh);
 
   const goToParking = () => {
     if (!parking.spot) return;
@@ -201,6 +205,7 @@ export function GoogleMap({
     }
     parking
       .save(here.latitude, here.longitude)
+      .then(trips.recordParking)
       .catch(() => Alert.alert('Parcare', 'Nu am putut salva locul.'));
   };
 
@@ -427,6 +432,12 @@ export function GoogleMap({
         latitude: destination.latitude,
         longitude: destination.longitude,
       });
+
+      trips.recordTrip(
+        destination.name,
+        route ? route.distanceMeters / 1000 : 0,
+        route ? Math.round(route.durationSeconds / 60) : 0,
+      );
 
       if (uid) {
         rememberDestination(uid, destination).catch(() =>
@@ -943,9 +954,14 @@ export function GoogleMap({
             onPress: () => setFavoritesListVisible(true),
           },
           {key: 'alarms', label: 'Alarme', icon: 'alarm', color: FEATURE.alarms, badge: activeAlarm !== null, onPress: () => setAlarmsVisible(true)},
+          {key: 'stats', label: 'Statistici', icon: 'chart-line', color: FEATURE.stats, onPress: () => setStatsVisible(true)},
           {key: 'features', label: 'Funcții', icon: 'tune-variant', color: FEATURE.features, onPress: () => setFeaturesVisible(true)},
         ]}
       />
+
+      {statsVisible && (
+        <StatsPanel stats={trips.stats} parkings={trips.parkings} close={() => setStatsVisible(false)} reset={trips.reset} />
+      )}
 
       {parkingVisible && parking.spot && (
         <ParkingPanel
