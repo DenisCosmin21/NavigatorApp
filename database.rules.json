@@ -144,6 +144,9 @@
         "sos": {
           ".validate": "newData.isBoolean()"
         },
+        "path": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
+        },
         "$other": {
           ".validate": false
         }
@@ -216,6 +219,9 @@
           },
           "dest": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          },
+          "path": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
           },
           "$other": {
             ".validate": false

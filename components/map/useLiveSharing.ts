@@ -10,6 +10,7 @@ import type {RouteData} from '../../services/directionsService';
 import {notifyServer} from '../../services/push';
 import {PREF, readPref} from '../../services/prefs';
 import {zoneStep, type Zone, type ZoneStates} from './zoneMath';
+import {aheadPath} from './pathMath';
 import {watchGroupLocations, watchGroups, type Group, type GroupLocation} from '../../services/groups';
 import {
   clearPosition,
@@ -147,6 +148,8 @@ export function useLiveSharing(
   const zonesRef = useRef(zoneSetup);
   zonesRef.current = zoneSetup;
   const zoneStatesRef = useRef<ZoneStates>({});
+  /** The planned route of the current "Sunt pe drum" (JS fallback publishes what is ahead). */
+  const routeRef = useRef<number[][] | null>(null);
   /** What the native service was last given, so a fresh start isn't reloaded for nothing. */
   const zonesSentRef = useRef('');
 
@@ -284,6 +287,7 @@ export function useLiveSharing(
       }
       setUntil(end);
       setArriveAt(options.target ?? null);
+      routeRef.current = options.target ? options.route ?? null : null;
       setEta(null);
       setAudience(next);
       setSos(!!options.sos);
@@ -329,6 +333,7 @@ export function useLiveSharing(
     sharePosition(pathFor(uid, audience), location.latitude, location.longitude, until, {
       dest: arriveAt?.name,
       sos,
+      path: arriveAt ? aheadPath(routeRef.current, location) : null,
     }).catch(() => {});
     if (linkPath) {
       sharePosition(linkPath, location.latitude, location.longitude, until, {

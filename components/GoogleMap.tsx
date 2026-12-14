@@ -4,6 +4,7 @@ import {auth, rememberDestination} from '../services/firebase';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
+  AppState,
   Linking,
   NativeModules,
   ScrollView,
@@ -24,6 +25,8 @@ import {ParkingPanel} from './ParkingPanel';
 import {StatsPanel} from './StatsPanel';
 import {ZonesPanel} from './ZonesPanel';
 import {useZones} from './map/useZones';
+import {useFriendTrails} from './map/useFriendTrails';
+import {decodePath} from './map/pathMath';
 import {useTripStats} from './map/useTripStats';
 import {PREF, usePref} from '../services/prefs';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
@@ -158,14 +161,34 @@ export function GoogleMap({
     speedKmh,
     accuracyMeters,
     retryLocation,
-  } = useLiveLocation(next => {
+  } = useLiveLocation((next, {firstPrecise}) => {
     lastLocationRef.current = next;
     if (followLocationRef.current && mapRef.current) {
-      mapRef.current.animateCamera({center: next}, {duration: 450});
+      // The first exact fix also zooms in, so the map opens right on me.
+      mapRef.current.animateCamera(firstPrecise ? {center: next, zoom: 16} : {center: next}, {duration: 450});
     }
   });
 
+  // Back in the app (from another app or the lock screen): straight to where I am now,
+  // unless I'm looking at a place or a route.
+  const busyRef = useRef(false);
+  busyRef.current = destination !== null || route !== null;
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active' || busyRef.current || !lastLocationRef.current) return;
+      followLocationRef.current = true;
+      mapRef.current?.animateCamera({center: lastLocationRef.current, zoom: 16}, {duration: 400});
+    });
+    return () => subscription.remove();
+  }, []);
+
   const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation, {zones: places.zones, enabled: zoneAlerts});
+  // Friends on the move: the route still ahead of them (if they shared one) and where they've been.
+  const movingFriends = [
+    ...liveSharing.friendLocations.map(f => ({key: 'friend-' + f.uid, color: f.sos ? FEATURE.sos : FEATURE.friends, ...f})),
+    ...liveSharing.groupLocations.map(m => ({key: 'group-' + m.groupId + '-' + m.uid, color: FEATURE.alarms, ...m})),
+  ];
+  const friendTrails = useFriendTrails(movingFriends);
 
   // V3: crash detection (on by default; switch in the SOS panel).
   const [crashEnabled, setCrashEnabled] = useState(true);
@@ -695,6 +718,27 @@ export function GoogleMap({
             </View>
           </Marker>
         )}
+
+        {movingFriends.map(friend => {
+          const ahead = decodePath(friend.path);
+          const trail = friendTrails[friend.key] ?? [];
+          return (
+            <React.Fragment key={'way-' + friend.key}>
+              {trail.length > 1 && (
+                <Polyline
+                  coordinates={trail}
+                  strokeColor={friend.color + '80'}
+                  strokeWidth={4}
+                  lineDashPattern={[2, 8]}
+                  zIndex={1}
+                />
+              )}
+              {ahead.length > 1 && (
+                <Polyline coordinates={ahead} strokeColor={friend.color} strokeWidth={5} zIndex={2} />
+              )}
+            </React.Fragment>
+          );
+        })}
 
         {liveSharing.friendLocations.map(friend => (
           <Marker

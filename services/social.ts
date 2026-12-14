@@ -24,6 +24,8 @@ export type FriendLocation = Person & {
   eta?: number;
   /** SOS: they asked for help. */
   sos?: boolean;
+  /** "Sunt pe drum": the planned route still ahead, "lat,lng;…" (see components/map/pathMath.ts). */
+  path?: string;
 };
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
@@ -194,7 +196,7 @@ export function sharePosition(
   latitude: number,
   longitude: number,
   until: number,
-  extra: {dest?: string; sos?: boolean; name?: string} = {},
+  extra: {dest?: string; sos?: boolean; name?: string; path?: string | null} = {},
 ) {
   return set(ref(db, path), {
     latitude,
@@ -204,6 +206,7 @@ export function sharePosition(
     ...(extra.dest ? {dest: extra.dest.slice(0, 100)} : {}),
     ...(extra.sos ? {sos: true} : {}),
     ...(extra.name ? {name: extra.name.slice(0, 120)} : {}),
+    ...(extra.path ? {path: extra.path.slice(0, 4000)} : {}),
   });
 }
 

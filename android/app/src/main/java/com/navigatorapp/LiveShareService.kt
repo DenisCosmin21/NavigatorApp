@@ -206,6 +206,8 @@ class LiveShareService : Service(), LocationListener {
         if (dest != null) body.put("dest", dest.optString("name").take(100))
         if (config.optBoolean("sos")) body.put("sos", true)
         if (eta != null) body.put("eta", minOf(eta, config.getLong("until")))
+        // The way still ahead, so friends see the route I'm taking, not only where I am.
+        if (dest != null) route?.ahead(point.latitude, point.longitude)?.let { body.put("path", it) }
         val etaText = eta?.let { " · ajungi ~${clock(it)}" } ?: ""
         if (eta != null) shareStore().edit().putLong("eta", eta).apply()
         net.execute {
@@ -213,6 +215,8 @@ class LiveShareService : Service(), LocationListener {
             // Only the friends/group paths decide success; a failing public link must not stop sharing.
             val results = paths().map { path ->
                 val each = JSONObject(body.toString())
+                // A public link shows the position only.
+                if (path.startsWith("shared/")) each.remove("path")
                 extras?.optJSONObject(path)?.let { e -> e.keys().forEach { k -> each.put(k, e.get(k)) } }
                 path to request("PUT", path, each.toString())
             }

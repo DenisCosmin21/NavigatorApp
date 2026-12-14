@@ -18,13 +18,28 @@ jest.mock('firebase/auth', () => ({
     return () => {};
   },
 }));
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  __esModule: true,
+  default: {getItem: jest.fn(() => Promise.resolve(null)), setItem: jest.fn(() => Promise.resolve())},
+}));
+jest.mock('@expo/vector-icons', () => ({MaterialCommunityIcons: () => null}));
 jest.mock('../components/GoogleMap', () => ({GoogleMap: () => null}));
 jest.mock('../components/auth/AuthScreen', () => ({AuthScreen: () => null}));
 
 import App from '../App';
 
 test('renders correctly', async () => {
+  // The splash animation runs on timers: fake them, and unmount before the test ends.
+  jest.useFakeTimers();
+  let tree: ReactTestRenderer.ReactTestRenderer | undefined;
   await ReactTestRenderer.act(() => {
-    ReactTestRenderer.create(<App />);
+    tree = ReactTestRenderer.create(<App />);
   });
+  await ReactTestRenderer.act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  await ReactTestRenderer.act(() => {
+    tree?.unmount();
+  });
+  jest.useRealTimers();
 });
