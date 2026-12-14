@@ -38,7 +38,8 @@ export type PushEvent =
   | {type: 'live'; sos?: boolean}
   | {type: 'group'; gid: string}
   | {type: 'added'; gid: string}
-  | {type: 'arrived'; dest?: string};
+  | {type: 'arrived'; dest?: string}
+  | {type: 'zone'; name: string; enter: boolean; gid?: string};
 
 /** Tells the server what just happened; it checks the database and notifies the right people. */
 export async function notifyServer(event: PushEvent) {

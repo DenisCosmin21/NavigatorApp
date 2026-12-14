@@ -83,3 +83,22 @@ test('arrived: friends are told once, repeats are throttled', async () => {
   // Someone with no friends reaches nobody.
   assert.deepEqual(await handleEvent('b', {type: 'arrived'}, ctx), {status: 200, sent: 0});
 });
+
+test('zone: only while sharing, to who sees me, throttled per place and direction', async () => {
+  const {ctx, sent, data} = fakeDb(base());
+  assert.equal((await handleEvent('a', {type: 'zone', name: 'Acasă', enter: true}, ctx)).status, 404);
+  data.live = {a: {latitude: 1, longitude: 2}};
+  assert.equal((await handleEvent('a', {type: 'zone', name: '', enter: true}, ctx)).status, 400);
+  assert.equal((await handleEvent('a', {type: 'zone', name: 'Acasă'}, ctx)).status, 400);
+  assert.deepEqual(await handleEvent('a', {type: 'zone', name: 'Acasă', enter: true}, ctx), {status: 200, sent: 2});
+  assert.match(sent.at(-1).title, /Ana a ajuns la Acasă/);
+  assert.equal((await handleEvent('a', {type: 'zone', name: 'Acasă', enter: true}, ctx)).status, 429);
+  assert.deepEqual(await handleEvent('a', {type: 'zone', name: 'Acasă', enter: false}, ctx), {status: 200, sent: 2});
+  assert.match(sent.at(-1).title, /Ana a plecat de la Acasă/);
+  // Groups: members only, and only while sharing with that group.
+  data.groups = {g1: {name: 'Munte', owner: 'a', members: {a: true, b: true}}};
+  assert.equal((await handleEvent('a', {type: 'zone', name: 'Birou', enter: true, gid: 'g1'}, ctx)).status, 404);
+  data.glive = {g1: {a: {latitude: 1, longitude: 2}}};
+  assert.deepEqual(await handleEvent('a', {type: 'zone', name: 'Birou', enter: true, gid: 'g1'}, ctx), {status: 200, sent: 1});
+  assert.equal((await handleEvent('c', {type: 'zone', name: 'Birou', enter: true, gid: 'g1'}, ctx)).status, 404);
+});

@@ -29,6 +29,13 @@ exports.arrived = (person, dest) => ({
   body: dest ? `A ajuns la ${dest}.` : 'A ajuns la destinație.',
 });
 
+/** Zone alert: the sender, while sharing their location, entered or left one of their places. */
+exports.zone = (person, name, enter) => ({
+  kind: 'live',
+  title: enter ? `${who(person)} a ajuns la ${name}` : `${who(person)} a plecat de la ${name}`,
+  body: 'Deschide harta ca să vezi unde este.',
+});
+
 exports.groupShare = (person, groupName) => ({
   kind: 'group',
   title: `${who(person)} partajează în „${groupName}”`,

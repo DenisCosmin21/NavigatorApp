@@ -22,6 +22,8 @@ import {RadialMenu} from './ui/RadialMenu';
 import {FeaturesPanel} from './FeaturesPanel';
 import {ParkingPanel} from './ParkingPanel';
 import {StatsPanel} from './StatsPanel';
+import {ZonesPanel} from './ZonesPanel';
+import {useZones} from './map/useZones';
 import {useTripStats} from './map/useTripStats';
 import {PREF, usePref} from '../services/prefs';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
@@ -98,6 +100,9 @@ export function GoogleMap({
   const [featuresVisible, setFeaturesVisible] = useState(false);
   const [parkingVisible, setParkingVisible] = useState(false);
   const [statsVisible, setStatsVisible] = useState(false);
+  const [zonesVisible, setZonesVisible] = useState(false);
+  const places = useZones();
+  const [zoneAlerts, setZoneAlerts] = usePref(PREF.zoneAlerts);
   const [parkingTimer, setParkingTimer] = usePref(PREF.parkingTimer);
   const [arrivalNotify, setArrivalNotify] = usePref(PREF.arrivalNotify);
 
@@ -160,7 +165,7 @@ export function GoogleMap({
     }
   });
 
-  const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation);
+  const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation, {zones: places.zones, enabled: zoneAlerts});
 
   // V3: crash detection (on by default; switch in the SOS panel).
   const [crashEnabled, setCrashEnabled] = useState(true);
@@ -571,6 +576,19 @@ export function GoogleMap({
           setSearchKey(value => value + 1);
         }}>
 
+        {places.zones.map(zone => (
+          // My places for zone alerts: faint, so they never compete with the route.
+          <Circle
+            key={'zone-' + zone.id}
+            center={zone}
+            radius={zone.radius}
+            strokeWidth={1.5}
+            strokeColor={FEATURE.home + (zoneAlerts ? '99' : '44')}
+            fillColor={FEATURE.home + (zoneAlerts ? '1A' : '0D')}
+            zIndex={0}
+          />
+        ))}
+
         {currentLocation && locationAllowed && accuracyMeters !== null && accuracyMeters >= 20 && (
           // Only worth drawing when the fix is rough: a faint circle in real meters (not screen pixels).
           <Circle
@@ -972,6 +990,22 @@ export function GoogleMap({
         ]}
       />
 
+      {zonesVisible && (
+        <ZonesPanel
+          zones={places.zones}
+          enabled={zoneAlerts}
+          here={currentLocation}
+          destination={destination}
+          sharing={liveSharing.sharing}
+          close={() => setZonesVisible(false)}
+          add={places.add}
+          remove={id => {
+            places.remove(id).catch(() => Alert.alert('Locurile mele', 'Locul nu a putut fi șters.'));
+          }}
+          setEnabled={setZoneAlerts}
+        />
+      )}
+
       {statsVisible && (
         <StatsPanel stats={trips.stats} parkings={trips.parkings} close={() => setStatsVisible(false)} reset={trips.reset} />
       )}
@@ -1001,6 +1035,12 @@ export function GoogleMap({
           crash={{enabled: crashEnabled, setEnabled: changeCrashEnabled}}
           parkingTimer={{enabled: parkingTimer, setEnabled: setParkingTimer}}
           arrivalNotify={{enabled: arrivalNotify, setEnabled: setArrivalNotify}}
+          zoneAlerts={{enabled: zoneAlerts, setEnabled: setZoneAlerts}}
+          placesCount={places.zones.length}
+          openPlaces={() => {
+            setFeaturesVisible(false);
+            setZonesVisible(true);
+          }}
           openSos={() => {
             setFeaturesVisible(false);
             setSosVisible(true);

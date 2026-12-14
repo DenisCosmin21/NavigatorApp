@@ -9,6 +9,7 @@ import {auth} from '../../services/firebase';
 import type {RouteData} from '../../services/directionsService';
 import {notifyServer} from '../../services/push';
 import {PREF, readPref} from '../../services/prefs';
+import {zoneStep, type Zone, type ZoneStates} from './zoneMath';
 import {watchGroupLocations, watchGroups, type Group, type GroupLocation} from '../../services/groups';
 import {
   clearPosition,
@@ -38,6 +39,7 @@ export type ShareOptions = {
 const native = NativeModules.LiveShare as
   | {
       start(config: string): Promise<number>;
+      setZones?(zones: string, enabled: boolean): Promise<boolean>;
       newToken(): Promise<string>;
       addPath(path: string, extras: string): Promise<boolean>;
       stop(): Promise<boolean>;
@@ -85,7 +87,7 @@ function titleFor(audience: Audience, sos?: boolean) {
 }
 
 /** Everything the native service needs to write my position on its own. */
-async function nativeConfig(uid: string, until: number, options: ShareOptions) {
+async function nativeConfig(uid: string, until: number, options: ShareOptions, zones: ZoneSetup) {
   const user = auth.currentUser;
   if (!user || user.uid !== uid) throw new Error('Conectează-te din nou.');
   const audience = options.audience ?? FRIENDS;
@@ -103,6 +105,11 @@ async function nativeConfig(uid: string, until: number, options: ShareOptions) {
     dbUrl: USE_EMULATOR ? 'http://localhost:9000' : DB_URL,
     dbQuery: USE_EMULATOR ? 'ns=navigatorapp-eu-7c42-ff547-default-rtdb' : '',
     tokenUrl: USE_EMULATOR ? 'http://localhost:9099/securetoken.googleapis.com/v1/token' : TOKEN_URL,
+    // The service reports "Am ajuns" and zone crossings itself, also with the app closed.
+    notifyUrl: process.env.EXPO_PUBLIC_NOTIFY_URL ?? '',
+    arrivalNotify: await readPref(PREF.arrivalNotify),
+    zones: zones.zones,
+    zoneAlerts: zones.enabled,
     ...(target ? {dest: target} : {}),
     ...(target && route && routeData
       ? {route, routeMeters: routeData.distanceMeters, routeSeconds: routeData.durationSeconds}
@@ -110,7 +117,15 @@ async function nativeConfig(uid: string, until: number, options: ShareOptions) {
   });
 }
 
-export function useLiveSharing(uid: string | undefined, location: Coordinates | null) {
+/** My places and the zone-alert switch (Funcții). */
+export type ZoneSetup = {zones: Zone[]; enabled: boolean};
+const NO_ZONES: ZoneSetup = {zones: [], enabled: false};
+
+export function useLiveSharing(
+  uid: string | undefined,
+  location: Coordinates | null,
+  zoneSetup: ZoneSetup = NO_ZONES,
+) {
   const [hasUsername, setHasUsername] = useState(false);
   const [friends, setFriends] = useState<Person[]>([]);
   const [friendLocations, setFriendLocations] = useState<FriendLocation[]>([]);
@@ -129,13 +144,19 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   const locationRef = useRef(location);
   locationRef.current = location;
   const targetRef = useRef<Target | null>(null);
+  const zonesRef = useRef(zoneSetup);
+  zonesRef.current = zoneSetup;
+  const zoneStatesRef = useRef<ZoneStates>({});
+  /** What the native service was last given, so a fresh start isn't reloaded for nothing. */
+  const zonesSentRef = useRef('');
 
   // "Am ajuns": when a share towards a destination ends close to it (the native service or
   // the arrival check stopped it), tell my friends, if I turned that on in Funcții.
   useEffect(() => {
     const previous = targetRef.current;
     targetRef.current = arriveAt;
-    if (!previous || arriveAt) return;
+    // With the native service, it sends this itself (also when the app is closed).
+    if (native || !previous || arriveAt) return;
     const here = locationRef.current;
     if (!here || distanceMeters(here, previous) > ARRIVED_NOTIFY_RADIUS_M) return;
     readPref(PREF.arrivalNotify).then(on => {
@@ -258,7 +279,8 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
         clearPosition(pathFor(uid, audience)).catch(() => {});
       }
       if (native && uid) {
-        await native.start(await nativeConfig(uid, end, options));
+        await native.start(await nativeConfig(uid, end, options, zonesRef.current));
+        zonesSentRef.current = JSON.stringify(zonesRef.current);
       }
       setUntil(end);
       setArriveAt(options.target ?? null);
@@ -269,11 +291,21 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
       if (linkPath) clearPosition(linkPath).catch(() => {});
       setLinkPath(null);
       lastWriteRef.current = 0;
+      zoneStatesRef.current = {};
       // Friends (or the group) get a notification; the server waits for the first position.
       if (uid) notifyServer(next.kind === 'group' ? {type: 'group', gid: next.groupId} : {type: 'live', sos: !!options.sos});
     },
     [uid, until, audience, linkPath],
   );
+
+  // Places or the switch changed while sharing: the native service picks them up at once.
+  const zonesKey = JSON.stringify(zoneSetup);
+  useEffect(() => {
+    if (!native?.setZones || until === null || zonesSentRef.current === zonesKey) return;
+    zonesSentRef.current = zonesKey;
+    const setup = JSON.parse(zonesKey) as ZoneSetup;
+    native.setZones(JSON.stringify(setup.zones), setup.enabled).catch(() => {});
+  }, [zonesKey, until]);
 
   // JS fallback (no native service): publish my position (throttled) while the app is open.
   useEffect(() => {
@@ -283,6 +315,13 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
     if (arriveAt && distanceMeters(location, arriveAt) <= ARRIVAL_RADIUS_M) {
       stop();
       return;
+    }
+    // Zone alerts (the native service does this itself).
+    if (zonesRef.current.enabled && zonesRef.current.zones.length) {
+      const step = zoneStep(zoneStatesRef.current, location, zonesRef.current.zones);
+      zoneStatesRef.current = step.states;
+      const gid = audience.kind === 'group' ? audience.groupId : undefined;
+      for (const e of step.events) notifyServer({type: 'zone', name: e.zone.name, enter: e.enter, ...(gid ? {gid} : {})});
     }
     const now = Date.now();
     if (now - lastWriteRef.current < WRITE_INTERVAL_MS) return;

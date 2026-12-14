@@ -22,6 +22,9 @@ private const val SHARE_CHANNEL = "navigator_share_v1"
 private const val SHARE_ID = 732
 private const val WRITE_EVERY_MS = 10_000L
 private const val ARRIVAL_M = 80.0
+// Zone alerts (same rules as components/map/zoneMath.ts).
+private const val ZONE_EXIT_MARGIN_M = 40.0
+private const val ZONE_MAX_ACCURACY_M = 100f
 private fun Context.shareStore() = getSharedPreferences("live_share", Context.MODE_PRIVATE)
 
 class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBaseJavaModule(ctx) {
@@ -32,7 +35,8 @@ class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBa
         try {
             val c = JSONObject(config)
             check(ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {"Permite locația precisă."}
-            ctx.shareStore().edit().putString("config", config).putLong("startedAt", System.currentTimeMillis()).remove("state").remove("eta").apply()
+            // A new share learns which zones I'm in again, without alerting for where I already am.
+            ctx.shareStore().edit().putString("config", config).putLong("startedAt", System.currentTimeMillis()).remove("state").remove("eta").remove("zoneState").apply()
             val i = Intent(ctx, LiveShareService::class.java).setAction("start")
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
             p.resolve(c.getLong("until").toDouble())
@@ -54,6 +58,19 @@ class LiveShareModule(private val ctx: ReactApplicationContext) : ReactContextBa
             if ((0 until paths.length()).none { paths.getString(it) == path }) paths.put(path)
             c.put("paths", paths)
             c.put("pathExtras", (c.optJSONObject("pathExtras") ?: JSONObject()).put(path, JSONObject(extras)))
+            prefs.edit().putString("config", c.toString()).apply()
+            if (LiveShareService.running) ctx.startService(Intent(ctx, LiveShareService::class.java).setAction("reload"))
+            p.resolve(true)
+        } catch (e: Exception) { p.reject("SHARE", e.message, e) }
+    }
+
+    /** My places changed (or the zone-alert switch): applies to the running share at once. */
+    @ReactMethod fun setZones(zones: String, enabled: Boolean, p: Promise) {
+        try {
+            val prefs = ctx.shareStore()
+            val saved = prefs.getString("config", null)
+            if (saved == null) { p.resolve(false); return }
+            val c = JSONObject(saved).put("zones", JSONArray(zones)).put("zoneAlerts", enabled)
             prefs.edit().putString("config", c.toString()).apply()
             if (LiveShareService.running) ctx.startService(Intent(ctx, LiveShareService::class.java).setAction("reload"))
             p.resolve(true)
@@ -97,6 +114,7 @@ class LiveShareService : Service(), LocationListener {
     private var idToken = ""
     private var tokenExpires = 0L
     private var stopping = false
+    private var zoneState = JSONObject()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -138,6 +156,7 @@ class LiveShareService : Service(), LocationListener {
             tokenExpires = if (intent?.action == "start") System.currentTimeMillis() + 50 * 60_000L else 0L
             stopping = false
             lastWrite = 0L
+            zoneState = shareStore().getString("zoneState", null)?.let { JSONObject(it) } ?: JSONObject()
             val until = config.getLong("until")
             val dest = config.optJSONObject("dest")
             val text = (if (dest != null) "Spre ${dest.optString("name")} · " else "") + "până la ${clock(until)}"
@@ -159,11 +178,17 @@ class LiveShareService : Service(), LocationListener {
     override fun onLocationChanged(point: Location) {
         if (stopping) return
         val now = System.currentTimeMillis()
+        checkZones(point)
         val dest = config.optJSONObject("dest")
         var eta: Long? = null
         if (dest != null) {
             val (left, onRoute) = distanceToGo(route, point.latitude, point.longitude, dest.getDouble("latitude"), dest.getDouble("longitude"))
             if (RoutePath.meters(point.latitude, point.longitude, dest.getDouble("latitude"), dest.getDouble("longitude")) <= ARRIVAL_M) {
+                // "Am ajuns" (if switched on): queued before finish() removes my position.
+                if (config.optBoolean("arrivalNotify")) {
+                    val name = dest.optString("name").take(60)
+                    net.execute { notifyServer(JSONObject().put("type", "arrived").put("dest", name)) }
+                }
                 finish("Ai ajuns la ${dest.optString("name")}. Partajarea s-a oprit.")
                 return
             }
@@ -198,6 +223,61 @@ class LiveShareService : Service(), LocationListener {
                 else show("Nu am putut trimite locația. Reîncerc…")
             }
         }
+    }
+
+    /**
+     * Zone alerts: the first good fix only learns which of my places I'm in; afterwards each
+     * border crossing (with a margin against GPS jitter) tells the people who see me.
+     */
+    private fun checkZones(point: Location) {
+        if (!config.optBoolean("zoneAlerts")) return
+        val zones = config.optJSONArray("zones") ?: return
+        if (point.hasAccuracy() && point.accuracy > ZONE_MAX_ACCURACY_M) return
+        val next = JSONObject()
+        val events = mutableListOf<JSONObject>()
+        for (i in 0 until zones.length()) {
+            val z = zones.optJSONObject(i) ?: continue
+            val id = z.optString("id")
+            val radius = z.optDouble("radius", 0.0)
+            if (id.isEmpty() || radius <= 0) continue
+            val distance = RoutePath.meters(point.latitude, point.longitude, z.optDouble("latitude"), z.optDouble("longitude"))
+            val known = zoneState.has(id)
+            val before = zoneState.optBoolean(id)
+            val inside = if (known && before) distance <= radius + ZONE_EXIT_MARGIN_M else distance <= radius
+            next.put(id, inside)
+            if (known && before != inside) {
+                val event = JSONObject().put("type", "zone").put("name", z.optString("name").take(40)).put("enter", inside)
+                groupId()?.let { event.put("gid", it) }
+                events.add(event)
+            }
+        }
+        zoneState = next
+        shareStore().edit().putString("zoneState", next.toString()).apply()
+        events.forEach { e -> net.execute { notifyServer(e) } }
+    }
+
+    /** The group I'm sharing with, or null when it's my friends. */
+    private fun groupId(): String? {
+        val audience = config.optJSONObject("meta")?.optJSONObject("audience") ?: return null
+        return if (audience.optString("kind") == "group") audience.optString("groupId").ifEmpty { null } else null
+    }
+
+    /** Tells the notification server (Cloudflare Worker) what happened; best effort, on the net thread. */
+    private fun notifyServer(event: JSONObject) {
+        val base = config.optString("notifyUrl").trimEnd('/')
+        if (base.isEmpty()) return
+        try {
+            if (System.currentTimeMillis() > tokenExpires - 60_000L) refreshToken()
+            val c = URL("$base/notify").openConnection() as HttpURLConnection
+            c.requestMethod = "POST"
+            c.connectTimeout = 10_000; c.readTimeout = 15_000
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("Authorization", "Bearer $idToken")
+            c.outputStream.use { it.write(event.toString().toByteArray()) }
+            c.responseCode
+            c.disconnect()
+        } catch (_: Exception) {}
     }
 
     /** Where to publish: live/<uid> (friends) and/or glive/<gid>/<uid> (a group). */

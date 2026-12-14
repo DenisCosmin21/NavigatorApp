@@ -17,6 +17,9 @@ export function FeaturesPanel({
   crash,
   parkingTimer,
   arrivalNotify,
+  zoneAlerts,
+  placesCount,
+  openPlaces,
   openSos,
   openAlarms,
   openAccount,
@@ -27,6 +30,9 @@ export function FeaturesPanel({
   crash: {enabled: boolean; setEnabled: (on: boolean) => void};
   parkingTimer: {enabled: boolean; setEnabled: (on: boolean) => void};
   arrivalNotify: {enabled: boolean; setEnabled: (on: boolean) => void};
+  zoneAlerts: {enabled: boolean; setEnabled: (on: boolean) => void};
+  placesCount: number;
+  openPlaces: () => void;
   openSos: () => void;
   openAlarms: () => void;
   openAccount: () => void;
@@ -85,6 +91,14 @@ export function FeaturesPanel({
         onChange={arrivalNotify.setEnabled}
       />
       <Toggle
+        icon="map-marker-radius"
+        color={FEATURE.home}
+        title="Alertă de zonă"
+        text={placesCount ? `Cine te vede pe hartă află când ajungi sau pleci din cele ${placesCount} locuri` : 'Adaugă-ți locurile (Acasă, Birou) din „Locurile mele”'}
+        value={zoneAlerts.enabled}
+        onChange={zoneAlerts.setEnabled}
+      />
+      <Toggle
         icon="history"
         color={FEATURE.friends}
         title="Istoric destinații"
@@ -94,6 +108,7 @@ export function FeaturesPanel({
       />
 
       <View style={s.grid}>
+        <Tile icon="home-map-marker" color={FEATURE.home} title="Locurile mele" text={placesCount ? `${placesCount} salvate` : 'Acasă, Birou…'} onPress={openPlaces} />
         <Tile icon="phone-alert" color={FEATURE.sos} title="Contacte SOS" text="Cine primește SMS-ul" onPress={openSos} />
         <Tile icon="alarm" color={FEATURE.alarms} title="Alarme" text="Trezește-mă la stație" onPress={openAlarms} />
         <Tile icon="widgets" color={FEATURE.home} title="Widget" text="Adaugă pe ecran" onPress={addWidget} />

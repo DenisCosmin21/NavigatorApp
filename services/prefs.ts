@@ -7,11 +7,14 @@ export const PREF = {
   parkingTimer: '@navigator_pref_parking_timer',
   /** Tell friends when I reach a destination I was sharing my way to. */
   arrivalNotify: '@navigator_pref_arrival_notify',
+  /** While sharing: tell who sees me when I reach or leave one of my places. */
+  zoneAlerts: '@navigator_pref_zone_alerts',
 } as const;
 
 const DEFAULTS: Record<string, boolean> = {
   [PREF.parkingTimer]: true,
   [PREF.arrivalNotify]: false,
+  [PREF.zoneAlerts]: true,
 };
 
 export async function readPref(key: string) {

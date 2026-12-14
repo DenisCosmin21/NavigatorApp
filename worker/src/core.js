@@ -5,14 +5,21 @@ import notify from '../../functions/notify.js';
 
 const MINUTE = 60 * 1000;
 /** Minimum gap between two notifications of the same kind from the same sender. */
-export const THROTTLE = {request: 10 * MINUTE, live: 5 * MINUTE, sos: 2 * MINUTE, group: 5 * MINUTE, added: 24 * 60 * MINUTE, arrived: 10 * MINUTE};
+export const THROTTLE = {request: 10 * MINUTE, live: 5 * MINUTE, sos: 2 * MINUTE, group: 5 * MINUTE, added: 24 * 60 * MINUTE, arrived: 10 * MINUTE, zone: 10 * MINUTE};
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** Short stable id for a zone name (names can hold characters a database key can't). */
+const hash = text => {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h.toString(36);
+};
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * @param sender uid from a verified ID token
  * @param event {type: 'request', to} | {type: 'live', sos?} | {type: 'group', gid} | {type: 'added', gid} | {type: 'arrived', dest?}
+ *   | {type: 'zone', name, enter, gid?}
  * @param ctx {get(path), set(path, value), remove(path), send(token, note) -> 'ok'|'gone'|'error', now(), wait?}
  * @returns {status, sent}
  */
@@ -49,6 +56,22 @@ export async function handleEvent(sender, event, ctx) {
     note = notify.arrived(await person(sender), dest);
     key = 'arrived';
     targets = Object.keys((await ctx.get('friends/' + sender)) || {});
+  } else if (type === 'zone') {
+    // Only while sharing: the people who already see me on the map (my friends, or one group).
+    const name = typeof event.name === 'string' ? event.name.trim().slice(0, 40) : '';
+    if (!name || typeof event.enter !== 'boolean') return {status: 400};
+    if (event.gid !== undefined) {
+      if (!ID.test(event.gid || '')) return {status: 400};
+      const group = await ctx.get('groups/' + event.gid);
+      if (!group || !group.members || !group.members[sender]) return {status: 404};
+      if (!(await ctx.get(`glive/${event.gid}/${sender}`))) return {status: 404};
+      targets = Object.keys(group.members).filter(uid => uid !== sender);
+    } else {
+      if (!(await ctx.get('live/' + sender))) return {status: 404};
+      targets = Object.keys((await ctx.get('friends/' + sender)) || {});
+    }
+    note = notify.zone(await person(sender), name, event.enter);
+    key = `zone_${event.enter ? 'in' : 'out'}${hash(name)}`;
   } else if (type === 'group' || type === 'added') {
     if (!ID.test(event.gid || '')) return {status: 400};
     const group = await ctx.get('groups/' + event.gid);
