@@ -42,7 +42,7 @@ export function FavoritesList({
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
-            <Text style={styles.title}>Favorites</Text>
+            <Text style={styles.title}>Favorite</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
@@ -51,13 +51,13 @@ export function FavoritesList({
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color="#007AFF" />
-              <Text style={styles.loadingText}>Loading favorites...</Text>
+              <Text style={styles.loadingText}>Se încarcă favoritele…</Text>
             </View>
           ) : favorites.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No favorites saved yet.</Text>
+              <Text style={styles.emptyText}>Nu ai încă favorite.</Text>
               <Text style={styles.emptySubtext}>
-                Tap the star icon on any location to save it.
+                Alege un loc pe hartă și apasă „Salvează la favorite”.
               </Text>
             </View>
           ) : (

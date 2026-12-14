@@ -66,7 +66,7 @@ export function LocationDetails({
             {loadingRoute ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.directionsButtonText}>See Directions</Text>
+              <Text style={styles.directionsButtonText}>Vezi traseul</Text>
             )}
           </TouchableOpacity>
 
@@ -87,12 +87,12 @@ export function LocationDetails({
                 isFavorite && styles.favoriteButtonTextActive,
               ]}
             >
-              {isFavorite ? '★ Saved in Favorites' : '☆ Save to Favorites'}
+              {isFavorite ? '★ Salvat la favorite' : '☆ Salvează la favorite'}
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.dismissButton} onPress={onClose}>
-            <Text style={styles.dismissText}>Close</Text>
+            <Text style={styles.dismissText}>Închide</Text>
           </TouchableOpacity>
         </View>
       </View>
