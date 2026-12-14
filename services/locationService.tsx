@@ -9,6 +9,8 @@ export interface LatLng {
 
 export interface LiveCoordinates extends LatLng {
   speed: number | null;
+  /** Horizontal accuracy in meters, when the device reports it. */
+  accuracy?: number | null;
 }
 
 export async function requestLocationPermission(): Promise<boolean> {
@@ -30,7 +32,7 @@ export async function requestLocationPermission(): Promise<boolean> {
   );
 }
 
-export function getCurrentCoordinates(): Promise<LatLng> {
+export function getCurrentCoordinates(): Promise<LatLng & {accuracy?: number | null}> {
   return new Promise(async (resolve, reject) => {
     try {
       const hasPermission = await requestLocationPermission();
@@ -45,6 +47,7 @@ export function getCurrentCoordinates(): Promise<LatLng> {
           resolve({
             latitude: position.coords.latitude,
             longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy ?? null,
           });
         },
         error => {
@@ -62,9 +65,10 @@ export function getCurrentCoordinates(): Promise<LatLng> {
           reject(new Error(message));
         },
         {
-          enableHighAccuracy: Platform.OS === 'android',
+          enableHighAccuracy: true,
           timeout: 20000,
-          maximumAge: 10000,
+          // A fix from the last few seconds opens the map at once; the GPS watch refines it.
+          maximumAge: 5000,
           forceRequestLocation: true,
           showLocationDialog: true,
         },
@@ -85,6 +89,7 @@ export function watchCurrentCoordinates(
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
         speed: position.coords.speed ?? null,
+        accuracy: position.coords.accuracy ?? null,
       });
     },
     error => onError(error.message),

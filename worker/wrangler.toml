@@ -1,0 +1,6 @@
+name = "navigator-push"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Secret (never in this file): npx wrangler secret put SERVICE_ACCOUNT < path\to\service-account.json

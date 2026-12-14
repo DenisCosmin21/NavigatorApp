@@ -1,10 +1,16 @@
-import { LatLng } from './locationService';
+/* eslint-disable no-bitwise */
+import type {
+  ApiRouteLegDto,
+  RouteDataDto,
+  RouteStepDto,
+  TravelModeDto,
+} from '../dtos';
+import {computeRoutesApi} from '../repositories/routesApiRepository';
+import type {LatLng} from './locationService';
 
-export interface RouteData {
-  coordinates: LatLng[];
-  distanceMeters: number;
-  durationSeconds: number;
-}
+export type RouteStep = RouteStepDto;
+export type RouteData = RouteDataDto;
+export type TravelMode = TravelModeDto;
 
 /** Codifică puncte de coordonate în string polyline compact (format Google) */
 export function encodePolyline(points: LatLng[]): string {
@@ -29,16 +35,16 @@ export function encodePolyline(points: LatLng[]): string {
 }
 
 function encodeSignedInteger(value: number): string {
-  let sgn_value = value << 1;
+  let sgnValue = value << 1;
   if (value < 0) {
-    sgn_value = ~sgn_value;
+    sgnValue = ~sgnValue;
   }
   let encoded = '';
-  while (sgn_value >= 0x20) {
-    encoded += String.fromCharCode((0x20 | (sgn_value & 0x1f)) + 63);
-    sgn_value >>= 5;
+  while (sgnValue >= 0x20) {
+    encoded += String.fromCharCode((0x20 | (sgnValue & 0x1f)) + 63);
+    sgnValue >>= 5;
   }
-  encoded += String.fromCharCode(sgn_value + 63);
+  encoded += String.fromCharCode(sgnValue + 63);
   return encoded;
 }
 
@@ -72,61 +78,33 @@ export function decodePolyline(encoded: string): LatLng[] {
     const dlng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
     lng += dlng;
 
-    points.push({ latitude: lat / 1e5, longitude: lng / 1e5 });
+    points.push({latitude: lat / 1e5, longitude: lng / 1e5});
   }
 
   return points;
 }
 
-export type TravelMode = 'DRIVE' | 'WALK';
-
 export async function fetchRoute(
   origin: LatLng,
   destination: LatLng,
   apiKey: string,
-  travelMode: TravelMode = 'DRIVE',
-): Promise<RouteData> {
-  const url = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+  travelMode: TravelModeDto = 'DRIVE',
+): Promise<RouteDataDto> {
+  const {ok, data} = await computeRoutesApi(
+    origin,
+    destination,
+    apiKey,
+    travelMode,
+  );
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': apiKey,
-      // FieldMask-ul este obligatoriu pentru Routes API; fără el cererea e respinsă
-      'X-Goog-FieldMask':
-        'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline',
-    },
-    body: JSON.stringify({
-      origin: {
-        location: {
-          latLng: {
-            latitude: origin.latitude,
-            longitude: origin.longitude,
-          },
-        },
-      },
-      destination: {
-        location: {
-          latLng: {
-            latitude: destination.latitude,
-            longitude: destination.longitude,
-          },
-        },
-      },
-      travelMode,
-    }),
-  });
-
-  const data = await response.json();
-
-  if (!response.ok || !data.routes || data.routes.length === 0) {
+  if (!ok || !data.routes || data.routes.length === 0) {
     throw new Error(
       data.error?.message || 'Nu s-a putut calcula ruta către destinație.',
     );
   }
 
   const route = data.routes[0];
+  const encodedPolyline = route.polyline?.encodedPolyline ?? '';
 
   // Durata vine sub formă de string ("1250s"), extragem valoarea numerică în secunde
   const durationSeconds = route.duration
@@ -134,8 +112,35 @@ export async function fetchRoute(
     : 0;
 
   return {
-    coordinates: decodePolyline(route.polyline.encodedPolyline),
+    coordinates: encodedPolyline ? decodePolyline(encodedPolyline) : [],
     distanceMeters: route.distanceMeters || 0,
     durationSeconds,
+    steps: parseSteps(route.legs),
   };
+}
+
+export function parseSteps(
+  legs: ApiRouteLegDto[] | undefined,
+): RouteStepDto[] {
+  const out: RouteStepDto[] = [];
+  for (const leg of legs ?? []) {
+    for (const step of leg.steps ?? []) {
+      const at = step.startLocation?.latLng;
+      if (
+        typeof at?.latitude !== 'number' ||
+        typeof at?.longitude !== 'number'
+      ) {
+        continue;
+      }
+      out.push({
+        instruction: (step.navigationInstruction?.instructions ?? '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+        maneuver: step.navigationInstruction?.maneuver ?? '',
+        distanceMeters: step.distanceMeters ?? 0,
+        start: {latitude: at.latitude, longitude: at.longitude},
+      });
+    }
+  }
+  return out;
 }

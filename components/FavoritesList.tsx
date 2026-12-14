@@ -8,6 +8,7 @@ import {
   FlatList,
   ActivityIndicator,
 } from 'react-native';
+import {themed} from './theme';
 
 export interface FavoriteLocation {
   name: string;
@@ -30,6 +31,7 @@ export function FavoritesList({
   onSelect,
   onClose,
 }: FavoritesListProps) {
+  const styles = useStyles();
   return (
     <Modal
       visible={visible}
@@ -40,7 +42,7 @@ export function FavoritesList({
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
-            <Text style={styles.title}>Favorites</Text>
+            <Text style={styles.title}>Favorite</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
@@ -49,13 +51,13 @@ export function FavoritesList({
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color="#007AFF" />
-              <Text style={styles.loadingText}>Loading favorites...</Text>
+              <Text style={styles.loadingText}>Se încarcă favoritele…</Text>
             </View>
           ) : favorites.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No favorites saved yet.</Text>
+              <Text style={styles.emptyText}>Nu ai încă favorite.</Text>
               <Text style={styles.emptySubtext}>
-                Tap the star icon on any location to save it.
+                Alege un loc pe hartă și apasă „Salvează la favorite”.
               </Text>
             </View>
           ) : (
@@ -96,14 +98,15 @@ export function FavoritesList({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(t =>
+  StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: t.scrim,
     justifyContent: 'flex-end',
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.bg,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
@@ -125,14 +128,14 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1C1C1E',
+    color: t.text,
   },
   closeButton: {
     padding: 6,
   },
   closeText: {
     fontSize: 18,
-    color: '#8E8E93',
+    color: t.muted,
   },
   loadingContainer: {
     alignItems: 'center',
@@ -141,7 +144,7 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 12,
     fontSize: 14,
-    color: '#8E8E93',
+    color: t.muted,
   },
   emptyContainer: {
     alignItems: 'center',
@@ -150,12 +153,12 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#1C1C1E',
+    color: t.text,
   },
   emptySubtext: {
     marginTop: 6,
     fontSize: 13,
-    color: '#8E8E93',
+    color: t.muted,
     textAlign: 'center',
   },
   item: {
@@ -167,14 +170,14 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#FFFBEA',
+    backgroundColor: 'rgba(236,72,153,0.14)',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
   },
   itemIconText: {
     fontSize: 16,
-    color: '#F5A623',
+    color: '#EC4899',
   },
   itemContent: {
     flex: 1,
@@ -182,21 +185,22 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 15,
     fontWeight: '500',
-    color: '#1C1C1E',
+    color: t.text,
   },
   itemCoords: {
     fontSize: 12,
-    color: '#8E8E93',
+    color: t.muted,
     marginTop: 2,
   },
   chevron: {
     fontSize: 24,
-    color: '#C7C7CC',
+    color: t.muted,
     marginLeft: 8,
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: '#E5E5EA',
+    backgroundColor: t.line,
     marginLeft: 60,
   },
-});
+}),
+);

@@ -1,23 +1,23 @@
+import type {
+  FavoriteLocationDto,
+  LoadFavoritesResultDto,
+} from '../dtos';
+import {getCurrentAuthUser} from '../repositories/authRepository';
+import {
+  clearLocalFavorites,
+  deleteCloudFavorite,
+  fetchCloudFavorites,
+  readLocalFavoritesRaw,
+  upsertCloudFavorite,
+  writeLocalFavorites,
+} from '../repositories/favoritesRepository';
 
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-export interface FavoriteLocation {
-  id?: string;
-  name: string;
-  latitude: number;
-  longitude: number;
-}
-
-export interface LoadFavoritesResult {
-  favorites: FavoriteLocation[];
-  error?: string;
-}
-
-const FAVORITES_KEY = '@navigator_app_favorites';
+export type FavoriteLocation = FavoriteLocationDto;
+export type LoadFavoritesResult = LoadFavoritesResultDto;
 
 function sameLocation(
-  a: FavoriteLocation,
-  b: Pick<FavoriteLocation, 'latitude' | 'longitude'>,
+  a: FavoriteLocationDto,
+  b: Pick<FavoriteLocationDto, 'latitude' | 'longitude'>,
 ): boolean {
   return (
     Math.abs(a.latitude - b.latitude) < 0.0001 &&
@@ -25,42 +25,53 @@ function sameLocation(
   );
 }
 
-async function readFavorites(): Promise<FavoriteLocation[]> {
-  const stored = await AsyncStorage.getItem(FAVORITES_KEY);
-
-  if (!stored) {
-    return [];
-  }
-
-  const parsed: unknown = JSON.parse(stored);
+async function readLocalFavorites(): Promise<FavoriteLocationDto[]> {
+  const parsed = await readLocalFavoritesRaw();
 
   if (!Array.isArray(parsed)) {
     return [];
   }
 
   return parsed.filter(
-    (item): item is FavoriteLocation =>
+    (item): item is FavoriteLocationDto =>
       item !== null &&
       typeof item === 'object' &&
-      typeof item.name === 'string' &&
-      typeof item.latitude === 'number' &&
-      Number.isFinite(item.latitude) &&
-      typeof item.longitude === 'number' &&
-      Number.isFinite(item.longitude),
+      typeof (item as FavoriteLocationDto).name === 'string' &&
+      typeof (item as FavoriteLocationDto).latitude === 'number' &&
+      Number.isFinite((item as FavoriteLocationDto).latitude) &&
+      typeof (item as FavoriteLocationDto).longitude === 'number' &&
+      Number.isFinite((item as FavoriteLocationDto).longitude),
   );
 }
 
-async function saveFavorites(
-  favorites: FavoriteLocation[],
-): Promise<void> {
-  await AsyncStorage.setItem(
-    FAVORITES_KEY,
-    JSON.stringify(favorites),
-  );
+async function readFavorites(): Promise<FavoriteLocationDto[]> {
+  const user = getCurrentAuthUser();
+  if (user) {
+    return fetchCloudFavorites(user.uid);
+  }
+  return readLocalFavorites();
 }
 
-export async function loadFavorites(): Promise<LoadFavoritesResult> {
+// Guest favorites are copied into the account on sign-in, then the local copy is cleared.
+async function migrateGuestFavorites(uid: string): Promise<void> {
+  const local = await readLocalFavorites();
+  if (local.length === 0) {
+    return;
+  }
+  for (const item of local) {
+    await upsertCloudFavorite(uid, item);
+  }
+  await clearLocalFavorites();
+}
+
+export async function loadFavorites(): Promise<LoadFavoritesResultDto> {
   try {
+    const user = getCurrentAuthUser();
+    if (user) {
+      await migrateGuestFavorites(user.uid).catch(error =>
+        console.warn('Guest favorites migration:', error),
+      );
+    }
     return {
       favorites: await readFavorites(),
     };
@@ -80,40 +91,43 @@ export async function isFavorite(
 ): Promise<boolean> {
   const favorites = await readFavorites();
 
-  return favorites.some(item =>
-    sameLocation(item, {latitude, longitude}),
-  );
+  return favorites.some(item => sameLocation(item, {latitude, longitude}));
 }
 
 export async function addFavorite(
-  location: FavoriteLocation,
-): Promise<FavoriteLocation[]> {
-  const favorites = await readFavorites();
+  location: FavoriteLocationDto,
+): Promise<FavoriteLocationDto[]> {
+  const user = getCurrentAuthUser();
+  if (user) {
+    await upsertCloudFavorite(user.uid, location);
+    return fetchCloudFavorites(user.uid);
+  }
 
-  if (
-    favorites.some(item => sameLocation(item, location))
-  ) {
+  const favorites = await readFavorites();
+  if (favorites.some(item => sameLocation(item, location))) {
     return favorites;
   }
 
   const updated = [...favorites, location];
-
-  await saveFavorites(updated);
-
+  await writeLocalFavorites(updated);
   return updated;
 }
 
 export async function removeFavorite(
   latitude: number,
   longitude: number,
-): Promise<FavoriteLocation[]> {
-  const favorites = await readFavorites();
+): Promise<FavoriteLocationDto[]> {
+  const user = getCurrentAuthUser();
+  if (user) {
+    await deleteCloudFavorite(user.uid, {latitude, longitude});
+    return fetchCloudFavorites(user.uid);
+  }
 
+  const favorites = await readFavorites();
   const updated = favorites.filter(
     item => !sameLocation(item, {latitude, longitude}),
   );
 
-  await saveFavorites(updated);
-
+  await writeLocalFavorites(updated);
   return updated;
 }

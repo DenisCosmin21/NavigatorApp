@@ -73,7 +73,7 @@ export function RouteHistoryList({
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
-            <Text style={styles.title}>Route History</Text>
+            <Text style={styles.title}>Istoric trasee</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeButton}>
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
@@ -82,13 +82,13 @@ export function RouteHistoryList({
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="large" color="#007AFF" />
-              <Text style={styles.loadingText}>Loading routes...</Text>
+              <Text style={styles.loadingText}>Se încarcă traseele…</Text>
             </View>
           ) : routes.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Text style={styles.emptyText}>No saved routes yet.</Text>
+              <Text style={styles.emptyText}>Nu ai încă trasee salvate.</Text>
               <Text style={styles.emptySubtext}>
-                Routes you navigate will be saved here automatically.
+                Traseele pornite cu Start apar aici.
               </Text>
             </View>
           ) : (

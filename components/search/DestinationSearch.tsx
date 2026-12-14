@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {themed} from '../theme';
 
 export type Destination = {
   id: string;
@@ -35,6 +36,7 @@ export function DestinationSearch({
   error = '',
   focusRequest = 0,
 }: Props) {
+  const styles = useStyles();
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
@@ -163,7 +165,8 @@ export function DestinationSearch({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(t =>
+  StyleSheet.create({
   root: {
     width: '100%',
   },
@@ -175,9 +178,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingLeft: 17,
     paddingRight: 13,
-    backgroundColor: 'rgba(23,45,82,0.97)',
+    backgroundColor: t.chrome,
     borderWidth: 1,
-    borderColor: '#385783',
+    borderColor: t.line,
     elevation: 7,
   },
 
@@ -199,7 +202,7 @@ const styles = StyleSheet.create({
     height: 15,
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#E6F0FF',
+    borderColor: t.text,
   },
 
   handle: {
@@ -209,7 +212,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 2,
     borderRadius: 2,
-    backgroundColor: '#E6F0FF',
+    backgroundColor: t.text,
     transform: [{rotate: '45deg'}],
   },
 
@@ -217,7 +220,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 55,
     paddingVertical: 0,
-    color: '#FFFFFF',
+    color: t.text,
     fontSize: 14,
     fontWeight: '500',
   },
@@ -228,19 +231,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 15,
-    backgroundColor: '#2A4570',
+    backgroundColor: t.field,
   },
 
   clearText: {
-    color: '#E5F0FF',
+    color: t.text,
     fontSize: 24,
     lineHeight: 27,
   },
 
   dropdown: {
     marginTop: 9,
-    backgroundColor: '#142947',
-    borderColor: '#304D76',
+    backgroundColor: t.card,
+    borderColor: t.line,
     borderWidth: 1,
     borderRadius: 18,
     padding: 10,
@@ -249,7 +252,7 @@ const styles = StyleSheet.create({
 
   sectionLabel: {
     fontSize: 10,
-    color: '#86A7D2',
+    color: t.muted,
     fontWeight: '800',
     letterSpacing: 1,
     marginLeft: 8,
@@ -271,39 +274,40 @@ const styles = StyleSheet.create({
     width: 35,
     height: 35,
     borderRadius: 12,
-    backgroundColor: '#214579',
+    backgroundColor: t.field,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 11,
   },
 
   pin: {
-    color: '#90C2FF',
+    color: t.link,
     fontSize: 25,
   },
 
   resultName: {
     flex: 1,
     fontSize: 13,
-    color: '#F3F7FF',
+    color: t.text,
     fontWeight: '600',
   },
 
   resultArrow: {
     fontSize: 22,
-    color: '#91B7E4',
+    color: t.soft,
     marginLeft: 6,
   },
 
   error: {
-    color: '#FFB3B3',
+    color: t.dark ? '#FFB3B3' : '#C81E3A',
     fontSize: 12,
     padding: 9,
   },
 
   hint: {
-    color: '#A7BBD8',
+    color: t.soft,
     fontSize: 12,
     padding: 9,
   },
-});
+}),
+);

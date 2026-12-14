@@ -11,12 +11,30 @@ import {
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {GoogleMap} from './components/GoogleMap';
 import {AuthScreen} from './components/auth/AuthScreen';
+import {Onboarding, useOnboarding} from './components/Onboarding';
+import {DialogHost, ToastHost} from './components/ui/Dialog';
+import {syncUserProfile, watchAuthUser} from './services/authService';
 import type {Destination} from './components/search/DestinationSearch';
 
 function App() {
+  const [uid, setUid] = useState<string | null>();
+  useEffect(
+    () =>
+      watchAuthUser(user => {
+        setUid(user?.uid ?? null);
+        if (user?.displayName) {
+          syncUserProfile(user.uid, user.displayName).catch(() =>
+            console.warn('Sincronizarea numelui a eșuat.'),
+          );
+        }
+        setDestination(null);
+      }),
+    [],
+  );
   const [showAuth, setShowAuth] = useState(false);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const onboarding = useOnboarding();
 
   const splashFade = useRef(new Animated.Value(1)).current;
   const logoScale = useRef(new Animated.Value(0.7)).current;
@@ -96,15 +114,28 @@ function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       <View style={styles.root}>
-        {showAuth ? (
-          <AuthScreen onBack={() => setShowAuth(false)} />
+        {uid === undefined || onboarding.show === null ? null : onboarding.show ? (
+          <Onboarding onDone={onboarding.finish} />
+        ) : showAuth ? (
+          <AuthScreen
+            onBack={() => setShowAuth(false)}
+            onSelectDestination={selected => {
+              setDestination(selected);
+              setShowAuth(false);
+            }}
+          />
         ) : (
           <GoogleMap
+            key={uid ?? 'guest'}
             destination={destination}
             onDestinationChange={setDestination}
             onOpenAccount={() => setShowAuth(true)}
+            onReplayIntro={onboarding.replay}
           />
         )}
+
+        <ToastHost />
+        <DialogHost />
 
         {showSplash && (
           <Animated.View

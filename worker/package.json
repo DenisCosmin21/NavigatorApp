@@ -1,0 +1,9 @@
+{
+  "name": "navigator-push",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/core.test.js test/index.test.js",
+    "deploy": "wrangler deploy"
+  }
+}

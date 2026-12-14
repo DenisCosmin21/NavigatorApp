@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function me(uid) { return signed() && request.auth.uid == uid; }
+    function member(d) { return signed() && request.auth.uid in d.members; }
+    function validPoint(p) {
+      return p.keys().hasOnly(['latitude','longitude']) && p.latitude is number
+        && p.longitude is number && p.latitude >= -90 && p.latitude <= 90
+        && p.longitude >= -180 && p.longitude <= 180;
+    }
+    match /users/{uid}/savedRoutes/{id} {
+      allow read, delete: if me(uid);
+      allow create, update: if me(uid) && validRoute(request.resource.data);
+      function validRoute(d) {
+        return d.keys().hasOnly(['name','destinationName','origin','destination','travelMode','distanceMeters','durationSeconds','encoded','isFavorite','createdAt','lastUsedAt'])
+          && d.name is string && d.name.size() <= 500 && d.destinationName is string && d.destinationName.size() <= 500
+          && validPoint(d.origin) && validPoint(d.destination) && d.travelMode in ['DRIVE','WALK']
+          && d.distanceMeters is number && d.distanceMeters >= 0 && d.durationSeconds is number && d.durationSeconds >= 0
+          && d.encoded is string && d.encoded.size() <= 240000 && d.isFavorite is bool
+          && d.createdAt is string && d.lastUsedAt is string;
+      }
+    }
+    match /friendships/{id} {
+      allow read: if member(resource.data);
+      allow create: if signed() && validInvite(request.resource.data);
+      function validInvite(d) {
+        return d.keys().hasOnly(['members','state','senderName']) && d.members is list && d.members.size() == 2
+          && me(d.members[0]) && d.members[1] is string && d.members[1].size() <= 128
+          && d.members[1] != d.members[0] && d.state == 'pending'
+          && d.senderName is string && d.senderName.size() <= 120;
+      }
+      allow update: if me(resource.data.members[1]) && resource.data.state == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','receiverName','accepted'])
+        && request.resource.data.state == 'accepted' && request.resource.data.receiverName is string
+        && request.resource.data.receiverName.size() <= 120 && request.resource.data.accepted == request.time;
+      allow delete: if member(resource.data);
+      match /live/{owner} {
+        function connected() {
+          let pair = get(/databases/$(database)/documents/friendships/$(id)).data;
+          return member(pair) && owner in pair.members && pair.state == 'accepted'
+            && pair.accepted == resource.data.accepted;
+        }
+        allow get: if me(owner) || (connected() && resource.data.until > request.time);
+        allow delete: if me(owner);
+        allow create, update: if me(owner) && validShare(request.resource.data);
+        function validShare(d) {
+          let pair = get(/databases/$(database)/documents/friendships/$(id)).data;
+          return member(pair) && pair.state == 'accepted' && pair.accepted == d.accepted
+            && d.keys().hasOnly(['point','until','updated','accepted']) && validPoint(d.point)
+            && d.updated == request.time && d.until > request.time && d.until <= request.time + duration.value(61,'m');
+        }
+      }
+    }
+  }
+}

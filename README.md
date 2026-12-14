@@ -1,3 +1,22 @@
+# NavigatorApp
+
+Aplicație Android de navigare cu prieteni: hartă, trasee, parcare, locație live, SOS.
+
+## Etape
+
+| Versiune | Branch | Ce aduce |
+|---|---|---|
+| V1 | `feature/eusebiu-map-location` (PR #2) | Hartă, căutare, traseu, favorite, cont, alarme de sosire |
+| V2 | `v2-friends-live` | Prieteni după username, locație live cu prietenii |
+| **V3** (prezentată vineri, 11 dec) | `v3` | Partajare în fundal, „Sunt pe drum” cu ora sosirii, grupuri, SOS, widget, link de urmărire, notificări |
+| **V4** (finală, 14 dec) | `v4` (PR #3) | Design nou, temă luminoasă/întunecată, timer de parcare, statistici, „Am ajuns”, alertă de zonă, traseul prietenului pe hartă, locație exactă |
+
+Pentru V4:
+- [Funcții și cum le testezi](docs/FUNCTII-SI-TESTARE.md)
+- [Cum e făcută (fișiere, date, build)](docs/IMPLEMENTARE.md)
+
+---
+
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
 # Getting Started

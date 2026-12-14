@@ -78,3 +78,25 @@ yarn-error.log
 .expo
 dist/
 web-build/
+.env*
+!.env.example
+!functions/.env.local
+firebase-debug*.log
+.firebase/
+
+# Local artifacts
+*.zip
+*.log
+*.before-*
+.codex/
+.mcp.json
+android/.gradle/
+android/app/.cxx/
+
+# Firebase Android config (push notifications)
+android/app/google-services.json
+
+# V3 notification server (Cloudflare Worker)
+worker/.wrangler/
+worker/node_modules/
+**/service-account*.json

@@ -9,10 +9,14 @@ import {
 } from '../../services/locationService';
 
 const MIN_SPEED_KMH = 2;
+/** A fix this good counts as exact: the map zooms in on it once. */
+export const PRECISE_M = 35;
+/** After a good fix, a much rougher one (cell towers) within this time is ignored: no jumps. */
+const KEEP_GOOD_MS = 20000;
 const SPEED_HIDE_DELAY = 5000;
 
 export function useLiveLocation(
-  onLocation: (location: LatLng) => void,
+  onLocation: (location: LatLng, info: {firstPrecise: boolean}) => void,
 ) {
   const callbackRef = useRef(onLocation);
   callbackRef.current = onLocation;
@@ -35,10 +39,15 @@ export function useLiveLocation(
   const [gpsToast, setGpsToast] =
     useState(false);
 
+  const [accuracyMeters, setAccuracyMeters] = useState<number | null>(null);
+
   const [speedKmh, setSpeedKmh] =
     useState(0);
 
   const gpsShownRef = useRef(false);
+  /** Last exact fix: {accuracy, at}. */
+  const goodFixRef = useRef<{accuracy: number; at: number} | null>(null);
+  const preciseSeenRef = useRef(false);
 
   const speedTimerRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -54,6 +63,24 @@ export function useLiveLocation(
         return;
       }
 
+      // A rough fix right after an exact one would make the dot jump away: skip it.
+      const accuracy = position.accuracy ?? null;
+      const now = Date.now();
+      const good = goodFixRef.current;
+      if (
+        accuracy !== null &&
+        good &&
+        now - good.at < KEEP_GOOD_MS &&
+        accuracy > Math.max(60, good.accuracy * 3)
+      ) {
+        return;
+      }
+      if (accuracy !== null && accuracy <= PRECISE_M) {
+        goodFixRef.current = {accuracy, at: now};
+      }
+      const firstPrecise = accuracy !== null && accuracy <= PRECISE_M && !preciseSeenRef.current;
+      if (firstPrecise) preciseSeenRef.current = true;
+
       hasPosition = true;
 
       const next = {
@@ -62,6 +89,7 @@ export function useLiveLocation(
       };
 
       setCurrentLocation(next);
+      setAccuracyMeters(position.accuracy ?? null);
       setInitialLocation(previous => previous ?? next);
       setLocationError('');
 
@@ -93,7 +121,7 @@ export function useLiveLocation(
         }, SPEED_HIDE_DELAY);
       }
 
-      callbackRef.current(next);
+      callbackRef.current(next, {firstPrecise});
     };
 
     const start = async () => {
@@ -176,6 +204,7 @@ export function useLiveLocation(
     gpsToast,
     setGpsToast,
     speedKmh,
+    accuracyMeters,
     retryLocation,
   };
 }

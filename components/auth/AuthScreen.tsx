@@ -1,7 +1,6 @@
 
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
@@ -14,16 +13,31 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import {Alert} from '../ui/Dialog';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {
+  getCurrentUser,
+  isValidEmail,
+  mapAuthError,
+  registerUser,
+  requestPasswordReset,
+  signInUser,
+} from '../../services/authService';
+import {Account} from './Account';
+import type {Destination} from '../search/DestinationSearch';
+import {themed, useTheme} from '../theme';
 
 type AuthMode = 'login' | 'register';
 type Field = 'name' | 'email' | 'password' | 'confirm' | null;
 
 type AuthScreenProps = {
   onBack: () => void;
+  onSelectDestination?: (destination: Destination) => void;
 };
 
-export function AuthScreen({onBack}: AuthScreenProps) {
+export function AuthScreen({onBack, onSelectDestination}: AuthScreenProps) {
+  const styles = useStyles();
+  const t = useTheme();
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -32,6 +46,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState<Field>(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const isRegister = mode === 'register';
 
@@ -116,7 +131,27 @@ export function AuthScreen({onBack}: AuthScreenProps) {
     setError('');
   };
 
-  const handleSubmit = () => {
+  const reset = async () => {
+    if (!isValidEmail(email)) {
+      setError('Introdu adresa de email pentru resetare.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await requestPasswordReset(email);
+      Alert.alert(
+        'Resetare parolă',
+        'Dacă există un cont, vei primi un email cu instrucțiuni.',
+      );
+    } catch {
+      setError('Cererea nu a putut fi trimisă. Încearcă mai târziu.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSubmit = async () => {
     setError('');
 
     if (isRegister && name.trim().length < 2) {
@@ -124,7 +159,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Introdu o adresă de email validă.');
       return;
     }
@@ -139,11 +174,44 @@ export function AuthScreen({onBack}: AuthScreenProps) {
       return;
     }
 
-    Alert.alert(
-      'Formular validat',
-      'Interfața este pregătită. Conturile reale vor fi conectate ulterior la autentificarea echipei.',
-    );
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      if (isRegister) {
+        const result = await registerUser({
+          email,
+          password,
+          displayName: name,
+        });
+        if (!result.profileSynced) {
+          Alert.alert(
+            'Cont creat',
+            'Numele nu a putut fi sincronizat complet.',
+          );
+        }
+      } else {
+        await signInUser({email, password});
+      }
+      onBack();
+    } catch (e) {
+      setError(mapAuthError(e));
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const currentUser = getCurrentUser();
+  if (currentUser && !busy) {
+    return (
+      <Account
+        user={currentUser}
+        onBack={onBack}
+        onSelectDestination={onSelectDestination}
+      />
+    );
+  }
 
   return (
     <SafeAreaView
@@ -201,6 +269,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
 
             <TouchableOpacity
               style={styles.backButton}
+              disabled={busy}
               onPress={onBack}
               accessibilityLabel="Înapoi la hartă">
 
@@ -318,7 +387,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
                     onFocus={() => setFocused('name')}
                     onBlur={() => setFocused(null)}
                     placeholder="Numele tău"
-                    placeholderTextColor="#95A3B8"
+                    placeholderTextColor={t.muted}
                     autoCapitalize="words"
                     autoComplete="name"
                   />
@@ -347,7 +416,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
                 onFocus={() => setFocused('email')}
                 onBlur={() => setFocused(null)}
                 placeholder="nume@exemplu.com"
-                placeholderTextColor="#95A3B8"
+                placeholderTextColor={t.muted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -376,7 +445,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
                 onFocus={() => setFocused('password')}
                 onBlur={() => setFocused(null)}
                 placeholder="Minimum 6 caractere"
-                placeholderTextColor="#95A3B8"
+                placeholderTextColor={t.muted}
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoComplete={
@@ -422,7 +491,7 @@ export function AuthScreen({onBack}: AuthScreenProps) {
                     onFocus={() => setFocused('confirm')}
                     onBlur={() => setFocused(null)}
                     placeholder="Repetă parola"
-                    placeholderTextColor="#95A3B8"
+                    placeholderTextColor={t.muted}
                     secureTextEntry={!showPassword}
                     autoCapitalize="none"
                     autoComplete="new-password"
@@ -431,6 +500,11 @@ export function AuthScreen({onBack}: AuthScreenProps) {
               </>
             )}
 
+            {!isRegister && (
+              <TouchableOpacity disabled={busy} onPress={reset} style={styles.switchButton}>
+                <Text style={styles.switchAccent}>Ai uitat parola?</Text>
+              </TouchableOpacity>
+            )}
             {error !== '' && (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>
@@ -441,11 +515,12 @@ export function AuthScreen({onBack}: AuthScreenProps) {
 
             <TouchableOpacity
               style={styles.submitButton}
+              disabled={busy}
               activeOpacity={0.85}
               onPress={handleSubmit}>
 
               <Text style={styles.submitText}>
-                {isRegister
+                {busy ? 'Se procesează…' : isRegister
                   ? 'Creează cont'
                   : 'Conectează-te'}
               </Text>
@@ -482,7 +557,8 @@ export function AuthScreen({onBack}: AuthScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(t =>
+  StyleSheet.create({
   flex: {
     flex: 1,
   },
@@ -612,7 +688,7 @@ const styles = StyleSheet.create({
   sheet: {
     flexGrow: 1,
     marginTop: -18,
-    backgroundColor: '#F8FAFE',
+    backgroundColor: t.card,
     borderTopLeftRadius: 30,
     borderTopRightRadius: 30,
     paddingHorizontal: 24,
@@ -625,7 +701,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 3,
-    backgroundColor: '#DCE5F1',
+    backgroundColor: t.line,
     marginBottom: 19,
   },
 
@@ -633,13 +709,13 @@ const styles = StyleSheet.create({
     fontSize: 26,
     fontWeight: '800',
     letterSpacing: -0.6,
-    color: '#152441',
+    color: t.text,
     marginBottom: 21,
   },
 
   tabs: {
     flexDirection: 'row',
-    backgroundColor: '#E9EFF8',
+    backgroundColor: t.field,
     borderRadius: 16,
     padding: 4,
     marginBottom: 23,
@@ -653,24 +729,24 @@ const styles = StyleSheet.create({
   },
 
   tabActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.card,
     elevation: 3,
   },
 
   tabText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#7F8FA5',
+    color: t.muted,
   },
 
   tabTextActive: {
-    color: '#256FE6',
+    color: t.link,
   },
 
   label: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#32425C',
+    color: t.soft,
     marginBottom: 8,
   },
 
@@ -679,29 +755,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: 54,
     paddingHorizontal: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.field,
     borderWidth: 1,
-    borderColor: '#E0E7F1',
+    borderColor: t.line,
     borderRadius: 15,
     marginBottom: 18,
   },
 
   inputFocused: {
     borderColor: '#3582F3',
-    backgroundColor: '#F9FCFF',
+    backgroundColor: t.card,
   },
 
   fieldIcon: {
     width: 26,
     fontSize: 15,
     fontWeight: '700',
-    color: '#7D91AD',
+    color: t.muted,
   },
 
   input: {
     flex: 1,
     fontSize: 14,
-    color: '#18283F',
+    color: t.text,
     paddingVertical: 10,
   },
 
@@ -717,7 +793,7 @@ const styles = StyleSheet.create({
   },
 
   errorBox: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: 'rgba(225,29,72,0.14)',
     borderRadius: 11,
     padding: 11,
     marginBottom: 14,
@@ -725,7 +801,7 @@ const styles = StyleSheet.create({
 
   errorText: {
     fontSize: 12,
-    color: '#B42318',
+    color: t.dark ? '#FFB3B3' : '#B42318',
   },
 
   submitButton: {
@@ -759,11 +835,12 @@ const styles = StyleSheet.create({
 
   switchText: {
     fontSize: 12,
-    color: '#7B8A9F',
+    color: t.muted,
   },
 
   switchAccent: {
     fontWeight: '800',
     color: '#2576EA',
   },
-});
+}),
+);
