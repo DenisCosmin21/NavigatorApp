@@ -6,6 +6,7 @@ import React, {useEffect, useState} from 'react';
 import {Alert, Linking, Text, TextInput, TouchableOpacity, View, StyleSheet} from 'react-native';
 
 import {Btn, Panel, ui} from '../Panel';
+import {FEATURE} from '../theme';
 import {askNotificationPermission} from './LivePanel';
 import type {useLiveSharing} from '../map/useLiveSharing';
 import {cleanPhone, sosMessage} from './sos';
@@ -80,7 +81,7 @@ export function SosPanel({
   const send = () => startSos(live, location, {smsWithoutContacts: true});
 
   return (
-    <Panel title="SOS" close={close}>
+    <Panel title="SOS" close={close} color={FEATURE.sos}>
       {live.sos ? (
         <View style={[ui.card, styles.activeCard]}>
           <Text style={ui.head}>SOS activ</Text>

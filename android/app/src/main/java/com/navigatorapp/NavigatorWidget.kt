@@ -34,6 +34,20 @@ class WidgetModule(private val ctx: ReactApplicationContext) : ReactContextBaseJ
             p.resolve(true)
         } catch (e: Exception) { p.reject("WIDGET", e.message, e) }
     }
+
+    /** Asks the launcher to add the widget (system dialog). "added": already on a home screen; false: not supported. */
+    @ReactMethod fun requestPin(p: Promise) {
+        try {
+            val manager = AppWidgetManager.getInstance(ctx)
+            val provider = ComponentName(ctx, NavigatorWidget::class.java)
+            when {
+                manager.getAppWidgetIds(provider).isNotEmpty() -> p.resolve("added")
+                android.os.Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported ->
+                    p.resolve(if (manager.requestPinAppWidget(provider, null, null)) "asked" else "unsupported")
+                else -> p.resolve("unsupported")
+            }
+        } catch (e: Exception) { p.reject("WIDGET", e.message, e) }
+    }
 }
 
 class NavigatorWidget : AppWidgetProvider() {

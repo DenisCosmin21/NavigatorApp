@@ -7,8 +7,10 @@ import {auth, historyKey, recentDestinations, forgetDestination} from '../../ser
 import type {Destination} from '../search/DestinationSearch';
 import {Friends} from '../social/Friends';
 import {unregisterPush} from '../../services/push';
+import {themed} from '../theme';
 
 export function Account({user, onBack, onSelectDestination}: {user: User; onBack: () => void; onSelectDestination?: (destination: Destination) => void}) {
+  const s = useStyles();
   const [enabled, setEnabled] = useState(false);
   const [items, setItems] = useState<{id: string; name: string; latitude: number; longitude: number}[]>([]);
   const [status, setStatus] = useState('Se încarcă…');
@@ -53,15 +55,17 @@ export function Account({user, onBack, onSelectDestination}: {user: User; onBack
     </TouchableOpacity>
   </ScrollView></SafeAreaView>;
 }
-const s = StyleSheet.create({
-  page:{flex:1,backgroundColor:'#081329'},body:{padding:24,paddingBottom:60},
-  title:{fontSize:30,fontWeight:'800',color:'white',marginTop:36},
-  heading:{fontSize:20,fontWeight:'700',color:'white',marginTop:30,marginBottom:12},
-  link:{fontSize:16,color:'#75C9FF',paddingVertical:12,fontWeight:'700'},
-  note:{color:'#BCCDE4',fontSize:15,lineHeight:22,marginVertical:6},
-  row:{flexDirection:'row',alignItems:'center',marginTop:14,borderBottomWidth:1,borderColor:'#233A55',paddingVertical:8},
+const useStyles = themed(t =>
+  StyleSheet.create({
+  page:{flex:1,backgroundColor:t.bg},body:{padding:24,paddingBottom:60},
+  title:{fontSize:30,fontWeight:'800',color:t.text,marginTop:36},
+  heading:{fontSize:20,fontWeight:'700',color:t.text,marginTop:30,marginBottom:12},
+  link:{fontSize:16,color:t.link,paddingVertical:12,fontWeight:'700'},
+  note:{color:t.soft,fontSize:15,lineHeight:22,marginVertical:6},
+  row:{flexDirection:'row',alignItems:'center',marginTop:14,borderBottomWidth:1,borderColor:t.line,paddingVertical:8},
   itemButton:{flex:1},
-  label:{flex:1,color:'white',fontSize:16,paddingRight:12},
+  label:{flex:1,color:t.text,fontSize:16,paddingRight:12},
   button:{backgroundColor:'#146BE6',borderRadius:15,padding:17,marginTop:36},
-  logout:{textAlign:'center',color:'white',fontWeight:'700',fontSize:16},
-});
+  logout:{textAlign:'center',color:'#FFFFFF',fontWeight:'700',fontSize:16},
+}),
+);

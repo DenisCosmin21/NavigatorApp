@@ -16,6 +16,7 @@ import {
   watchSentRequests,
   type Person,
 } from '../../services/social';
+import {themed} from '../theme';
 
 const REQUEST_MESSAGES: Record<string, string> = {
   sent: 'Cererea a fost trimisă.',
@@ -27,6 +28,7 @@ const REQUEST_MESSAGES: Record<string, string> = {
 };
 
 export function Friends({uid, defaultName}: {uid: string; defaultName: string}) {
+  const s = useStyles();
   const [me, setMe] = useState<Person | null | undefined>(undefined);
   const [usernameInput, setUsernameInput] = useState('');
   const [renaming, setRenaming] = useState(false);
@@ -241,16 +243,17 @@ export function Friends({uid, defaultName}: {uid: string; defaultName: string}) 
   );
 }
 
-const s = StyleSheet.create({
+const useStyles = themed(t =>
+  StyleSheet.create({
   spinner: {marginTop: 30},
-  heading: {fontSize: 20, fontWeight: '700', color: 'white', marginTop: 30, marginBottom: 12},
-  subheading: {fontSize: 16, fontWeight: '700', color: 'white', marginTop: 20},
-  note: {color: '#BCCDE4', fontSize: 15, lineHeight: 22, marginVertical: 6},
+  heading: {fontSize: 20, fontWeight: '700', color: t.text, marginTop: 30, marginBottom: 12},
+  subheading: {fontSize: 16, fontWeight: '700', color: t.text, marginTop: 20},
+  note: {color: t.soft, fontSize: 15, lineHeight: 22, marginVertical: 6},
   message: {color: '#FFD27A', fontSize: 14, marginTop: 8},
   input: {
-    backgroundColor: '#12243F',
+    backgroundColor: t.card,
     borderRadius: 12,
-    color: 'white',
+    color: t.text,
     fontSize: 16,
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -260,20 +263,21 @@ const s = StyleSheet.create({
   addInput: {flex: 1},
   addButton: {backgroundColor: '#146BE6', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 13, marginTop: 8},
   primary: {backgroundColor: '#146BE6', borderRadius: 15, padding: 15, marginTop: 12},
-  primaryText: {textAlign: 'center', color: 'white', fontWeight: '700', fontSize: 15},
+  primaryText: {textAlign: 'center', color: '#FFFFFF', fontWeight: '700', fontSize: 15},
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     marginTop: 10,
     borderBottomWidth: 1,
-    borderColor: '#233A55',
+    borderColor: t.line,
     paddingVertical: 8,
     gap: 14,
   },
-  label: {flex: 1, color: 'white', fontSize: 16},
-  handle: {color: '#8FA6C4', fontSize: 14},
-  link: {fontSize: 15, color: '#75C9FF', fontWeight: '700'},
-  muted: {fontSize: 15, color: '#8FA6C4', fontWeight: '600'},
+  label: {flex: 1, color: t.text, fontSize: 16},
+  handle: {color: t.muted, fontSize: 14},
+  link: {fontSize: 15, color: t.link, fontWeight: '700'},
+  muted: {fontSize: 15, color: t.muted, fontWeight: '600'},
   pending: {fontSize: 13, color: '#FFD27A'},
   nameRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
-});
+}),
+);

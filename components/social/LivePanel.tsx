@@ -3,6 +3,7 @@ import React, {useState} from 'react';
 import {Alert, PermissionsAndroid, Platform, Share, Text, TextInput, View} from 'react-native';
 
 import {Btn, Panel, ui} from '../Panel';
+import {FEATURE} from '../theme';
 import {routePoints} from '../map/routePoints';
 import type {Audience, ShareOptions, useLiveSharing} from '../map/useLiveSharing';
 import type {RouteData} from '../../services/directionsService';
@@ -125,7 +126,7 @@ export function LivePanel({
 
   if (!live.canShare) {
     return (
-      <Panel title="Locație live" close={close}>
+      <Panel title="Locație live" close={close} color={FEATURE.friends}>
         <Text style={ui.text}>
           {uid
             ? 'Alege întâi un username în Cont → Prieteni.'
@@ -137,7 +138,7 @@ export function LivePanel({
 
   const minutes = Math.max(1, Math.round(((live.until ?? 0) - Date.now()) / 60000));
   return (
-    <Panel title="Locație live" close={close}>
+    <Panel title="Locație live" close={close} color={FEATURE.friends}>
       {live.sharing ? (
         <View style={ui.card}>
           <Text style={ui.head}>

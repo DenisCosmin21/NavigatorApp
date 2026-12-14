@@ -2,6 +2,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  Alert,
+  NativeModules,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -15,6 +17,13 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 const DONE_KEY = '@navigator_onboarding_v1';
+
+async function addWidget() {
+  const widget = NativeModules.Widget as {requestPin?(): Promise<string>} | undefined;
+  const result = await widget?.requestPin?.().catch(() => 'unsupported');
+  if (result === 'added') Alert.alert('Widget', 'Widgetul e deja pe ecranul telefonului.');
+  else if (result !== 'asked') Alert.alert('Adaugă widgetul', 'Ține apăsat pe ecranul telefonului → Widgeturi → Navigator.');
+}
 
 const PAGES = [
   {
@@ -38,6 +47,7 @@ const PAGES = [
   {
     icon: '🏠',
     color: '#1FA971',
+    widget: true,
     title: 'Totul la o atingere',
     text: 'Pune widgetul Navigator pe ecranul telefonului: mașina ta, Acasă și locurile preferate, deschise direct pe hartă. Primești notificări când cineva te caută.',
   },
@@ -54,7 +64,8 @@ export function useOnboarding() {
     setShow(false);
     AsyncStorage.setItem(DONE_KEY, 'done').catch(() => {});
   };
-  return {show, finish};
+  const replay = () => setShow(true);
+  return {show, finish, replay};
 }
 
 export function Onboarding({onDone}: {onDone: () => void}) {
@@ -92,6 +103,11 @@ export function Onboarding({onDone}: {onDone: () => void}) {
             </View>
             <Text style={styles.title}>{item.title}</Text>
             <Text style={styles.text}>{item.text}</Text>
+            {item.widget ? (
+              <TouchableOpacity accessibilityRole="button" onPress={addWidget} style={[styles.widgetButton, {borderColor: item.color}]}>
+                <Text style={[styles.widgetText, {color: item.color}]}>Adaugă widgetul</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         ))}
       </ScrollView>
@@ -132,4 +148,6 @@ const styles = StyleSheet.create({
   dotActive: {width: 26},
   button: {marginHorizontal: 24, marginBottom: 28, borderRadius: 18, paddingVertical: 17, alignItems: 'center'},
   buttonText: {color: 'white', fontSize: 18, fontWeight: '800'},
+  widgetButton: {marginTop: 26, borderWidth: 2, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 22},
+  widgetText: {fontSize: 16, fontWeight: '800'},
 });

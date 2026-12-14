@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {Alert,Text,TextInput,View,NativeModules,PermissionsAndroid,Platform,Linking} from 'react-native';
 import {Panel,Btn,ui} from './Panel';
+import {FEATURE} from './theme';
 import type {Destination} from './search/DestinationSearch';
 import type {RouteData} from '../services/directionsService';
 import {routePoints} from './map/routePoints';
@@ -27,7 +28,7 @@ export function Alarms({destination,route,close,preview}:{destination:Destinatio
  const points=routePoints(route,a);await native.arm(JSON.stringify(points?{...a,route:points}:a));setTimeout(()=>reload().catch(fail),600);
  }catch(e){fail(e)}};
  const start=(a:Alarm)=>state.running?Alert.alert('Înlocuiești alarma activă?',a.name,[{text:'Renunță'},{text:'Activează',onPress:()=>arm(a)}]):arm(a);
- return <Panel title="Alarme GPS" close={close}>
+ return <Panel title="Alarme GPS" close={close} color={FEATURE.alarms}>
  <Text style={ui.text}>O alarmă activă pe telefon. Dacă ai calculat traseul spre destinație, distanța se măsoară pe drum; altfel (sau dacă ieși de pe traseu) în linie dreaptă. Dacă ești deja în rază, alarma pornește la prima poziție precisă.</Text>
  {!ready&&<Text style={ui.text}>Monitorizarea necesită modulul Android.</Text>}
  {state.running||active?<View style={ui.card}><Text style={ui.head}>{state.running?'Monitorizare':'Întreruptă · reactivează'} · {active?.name}</Text><Text style={ui.text}>{state.state}</Text>

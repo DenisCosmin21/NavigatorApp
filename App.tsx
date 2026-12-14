@@ -126,6 +126,7 @@ function App() {
             destination={destination}
             onDestinationChange={setDestination}
             onOpenAccount={() => setShowAuth(true)}
+            onReplayIntro={onboarding.replay}
           />
         )}
 

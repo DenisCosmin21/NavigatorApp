@@ -7,6 +7,8 @@ import {
   Animated,
   Linking,
   NativeModules,
+  ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -14,6 +16,10 @@ import {
 } from 'react-native';
 import MapView, {Circle, Marker, Polyline, PROVIDER_GOOGLE} from 'react-native-maps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {MaterialCommunityIcons} from '@expo/vector-icons';
+import {FEATURE, themed, useTheme} from './theme';
+import {RadialMenu} from './ui/RadialMenu';
+import {FeaturesPanel} from './FeaturesPanel';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
 import {LocatingScreen} from './map/LocatingScreen';
 import {useLiveLocation} from './map/useLiveLocation';
@@ -58,6 +64,7 @@ type GoogleMapProps = {
     destination: Destination | null,
   ) => void;
   onOpenAccount: () => void;
+  onReplayIntro?: () => void;
 };
 
 const PlacesModule = NativeModules.PlacesModule as
@@ -79,8 +86,12 @@ export function GoogleMap({
   destination,
   onDestinationChange,
   onOpenAccount,
+  onReplayIntro,
 }: GoogleMapProps) {
   const insets = useSafeAreaInsets();
+  const t = useTheme();
+  const dyn = useMapStyles();
+  const [featuresVisible, setFeaturesVisible] = useState(false);
 
   const mapRef = useRef<MapView>(null);
   const lastLocationRef = useRef<Coordinates | null>(null);
@@ -475,6 +486,22 @@ export function GoogleMap({
   const bottom =
     Math.max(insets.bottom, 12) + 12;
 
+  // The menu ball sits above whatever card is at the bottom (destination, route).
+  const ballBottom = bottom + (destination ? (route ? 150 : 86) : 8);
+
+  // Shortcuts under the search bar: home first, then the car, then other favorites.
+  const homeFavorite = favorites.find(item => /^acas/i.test(item.name.trim()));
+  const shortcuts = [
+    ...(homeFavorite ? [{key: 'home', label: 'Acasă', icon: 'home' as const, color: FEATURE.home, place: homeFavorite}] : []),
+    ...(parking.spot
+      ? [{key: 'car', label: 'Mașina', icon: 'car' as const, color: FEATURE.parking, place: {name: 'Mașina mea', ...parking.spot}}]
+      : []),
+    ...favorites
+      .filter(item => item !== homeFavorite)
+      .slice(0, 3)
+      .map(item => ({key: 'fav-' + item.latitude + item.longitude, label: item.name, icon: 'star' as const, color: FEATURE.favorites, place: item})),
+  ];
+
   if (initialLocation === null) {
     return (
       <LocatingScreen
@@ -494,14 +521,18 @@ export function GoogleMap({
 
   return (
     <View style={styles.container}>
+      <StatusBar barStyle={t.dark ? 'light-content' : 'dark-content'} />
+
       <MapView
+        // Google Maps does not fully drop a custom style at runtime: remount on light/dark change.
+        key={t.dark ? 'map-dark' : 'map-light'}
         ref={mapRef}
         provider={PROVIDER_GOOGLE}
         style={styles.map}
 
-        customMapStyle={DARK_MAP_STYLE}
+        customMapStyle={t.dark ? DARK_MAP_STYLE : undefined}
         initialRegion={{
-          ...initialCenter,
+          ...(lastLocationRef.current ?? initialCenter),
           latitudeDelta: 0.017,
           longitudeDelta: 0.017,
         }}
@@ -536,14 +567,16 @@ export function GoogleMap({
           <Marker
             coordinate={currentLocation}
             anchor={{x: 0.5, y: 0.5}}
-            tracksViewChanges={false}
+            flat
+            rotation={heading ?? 0}
+            // Android draws custom marker views once; keep tracking so the dot is rendered.
+            tracksViewChanges
             zIndex={5}
             title="Locația mea">
 
-            <View style={styles.userHalo}>
-              <View style={styles.userHaloInner}>
-                <View style={styles.userDot} />
-              </View>
+            <View style={styles.userMarker} collapsable={false}>
+              <View style={[styles.userArrow, heading === null && styles.userArrowHidden]} />
+              <View style={styles.userDot} />
             </View>
 
           </Marker>
@@ -657,6 +690,35 @@ export function GoogleMap({
         </TouchableOpacity>
       </View>
 
+      {shortcuts.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.shortcuts, {top: top + 64}]}
+          contentContainerStyle={styles.shortcutsRow}>
+          {shortcuts.map(item => (
+            <TouchableOpacity
+              key={item.key}
+              activeOpacity={0.8}
+              onPress={() =>
+                selectDestination({
+                  id: 'shortcut-' + item.key,
+                  name: item.place.name,
+                  latitude: item.place.latitude,
+                  longitude: item.place.longitude,
+                })
+              }
+              style={[styles.shortcut, {backgroundColor: item.color}]}
+              accessibilityLabel={'Mergi la ' + item.label}>
+              <MaterialCommunityIcons name={item.icon} size={15} color="#FFFFFF" />
+              <Text style={styles.shortcutText} numberOfLines={1}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
       {gpsToast && (
         <Animated.View
           pointerEvents="none"
@@ -688,12 +750,13 @@ export function GoogleMap({
         <View
           style={[
             styles.speedCircle,
+            dyn.chrome,
             {
-              bottom: bottom + 104,
+              bottom: ballBottom + 78,
             },
           ]}>
 
-          <Text style={styles.speedNumber}>
+          <Text style={[styles.speedNumber, dyn.text]}>
             {speedKmh}
           </Text>
 
@@ -715,13 +778,14 @@ export function GoogleMap({
         style={[
           styles.rightControls,
           {
-            bottom: bottom + 106,
+            bottom: ballBottom + 78,
           },
         ]}>
 
         <TouchableOpacity
           style={[
             styles.roundButton,
+            dyn.chrome,
             rotating && styles.roundActive,
           ]}
           onPress={toggleCompass}
@@ -734,6 +798,7 @@ export function GoogleMap({
           <Text
             style={[
               styles.compassNeedle,
+              dyn.text,
               {
                 transform: [
                   {
@@ -748,69 +813,25 @@ export function GoogleMap({
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={styles.roundButton}
+          style={[styles.roundButton, dyn.chrome]}
           onPress={recenter}
           accessibilityLabel="Locația curentă">
 
-          <Text style={styles.recenterIcon}>
-            ◎
-          </Text>
+          <MaterialCommunityIcons name="crosshairs-gps" size={24} color={FEATURE.me} />
         </TouchableOpacity>
       </View>
 
       <TouchableOpacity
-        style={[styles.favoritesFloating, {bottom: bottom + 400}]}
-        onPress={handleParking}
-        accessibilityLabel={parking.spot ? 'Mașina mea, parcată' : 'Salvează locul de parcare'}>
-        <Text style={styles.parkingButtonText}>P</Text>
-        {parking.spot && <View style={styles.alarmActiveDot} />}
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.favoritesFloating, {bottom: bottom + 340}]}
-        onPress={() => setLiveVisible(true)}
-        accessibilityLabel="Locație live: prieteni și grupuri">
-        <Text style={styles.favoritesFloatingText}>👥</Text>
-        {liveSharing.sharing && <View style={styles.alarmActiveDot} />}
-        {liveSharing.friendLocations.length + liveSharing.groupLocations.length > 0 && (
-          <View style={styles.favoriteCountBadge}>
-            <Text style={styles.favoriteCountText}>
-              {liveSharing.friendLocations.length + liveSharing.groupLocations.length}
-            </Text>
-          </View>
-        )}
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.sosFloating, {bottom: bottom + 400}, liveSharing.sos && styles.sosFloatingActive]}
+        style={[styles.sosFloating, {bottom: ballBottom + 9}, liveSharing.sos && styles.sosFloatingActive]}
         onPress={() => setSosVisible(true)}
         accessibilityLabel={liveSharing.sos ? 'SOS activ' : 'SOS'}>
+        <MaterialCommunityIcons name="alarm-light" size={18} color="#FFFFFF" />
         <Text style={styles.sosFloatingText}>SOS</Text>
       </TouchableOpacity>
 
-      <TouchableOpacity
-        style={[styles.favoritesFloating, {bottom: bottom + 280}]}
-        onPress={() => setAlarmsVisible(true)}
-        accessibilityLabel="Alarme GPS">
-        <Text style={styles.favoritesFloatingText}>⏰</Text>
-        {activeAlarm !== null && <View style={styles.alarmActiveDot} />}
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={[styles.favoritesFloating, {bottom: bottom + 220}]}
-        onPress={() => setFavoritesListVisible(true)}
-        accessibilityLabel="Locații favorite">
-        <Text style={styles.favoritesFloatingText}>★</Text>
-        {favorites.length > 0 && (
-          <View style={styles.favoriteCountBadge}>
-            <Text style={styles.favoriteCountText}>{favorites.length}</Text>
-          </View>
-        )}
-      </TouchableOpacity>
-
       {route && (
-        <View style={[styles.routeBadge, {bottom: bottom + 95}]}>
-          <Text style={styles.routeBadgeText}>
+        <View style={[styles.routeBadge, dyn.chrome, {bottom: bottom + 95}]}>
+          <Text style={[styles.routeBadgeText, dyn.text]}>
             {(route.distanceMeters / 1000).toFixed(1)} km · {Math.round(route.durationSeconds / 60)} min
           </Text>
           <TouchableOpacity
@@ -819,7 +840,7 @@ export function GoogleMap({
             <Text style={styles.routeBadgeText}>Start</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setRoute(null)}>
-            <Text style={styles.routeBadgeText}>✕</Text>
+            <Text style={[styles.routeBadgeText, dyn.text]}>✕</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -828,6 +849,7 @@ export function GoogleMap({
         <View
           style={[
             styles.destinationCard,
+            dyn.card,
             {bottom},
           ]}>
 
@@ -838,24 +860,24 @@ export function GoogleMap({
           </View>
 
           <View style={styles.destinationDetails}>
-            <Text style={styles.destinationTitle}>
+            <Text style={[styles.destinationTitle, dyn.text]}>
               Destinație selectată
             </Text>
 
             <Text
-              style={styles.destinationSubtitle}
+              style={[styles.destinationSubtitle, dyn.soft]}
               numberOfLines={1}>
               {destination.name}
             </Text>
           </View>
 
           <TouchableOpacity
-            style={styles.clearDestination}
+            style={[styles.clearDestination, dyn.field]}
             onPress={clearDestination}
             accessibilityLabel="Șterge destinația">
 
             <Text
-              style={styles.clearDestinationText}>
+              style={[styles.clearDestinationText, dyn.text]}>
               ×
             </Text>
           </TouchableOpacity>
@@ -900,6 +922,56 @@ export function GoogleMap({
           onToggleFavorite={handleToggleFavorite}
           onGetDirections={handleGetDirections}
           onClose={() => setDetailsVisible(false)}
+        />
+      )}
+
+      <RadialMenu
+        bottom={ballBottom}
+        badge={liveSharing.requestCount > 0 || liveSharing.sharing}
+        items={[
+          {
+            key: 'friends',
+            label: 'Prieteni',
+            icon: 'account-group',
+            color: FEATURE.friends,
+            badge: liveSharing.friendLocations.length + liveSharing.groupLocations.length || liveSharing.sharing,
+            onPress: () => setLiveVisible(true),
+          },
+          {key: 'parking', label: 'Parcare', icon: 'parking', color: FEATURE.parking, badge: !!parking.spot, onPress: handleParking},
+          {
+            key: 'favorites',
+            label: 'Favorite',
+            icon: 'star',
+            color: FEATURE.favorites,
+            badge: favorites.length || false,
+            onPress: () => setFavoritesListVisible(true),
+          },
+          {key: 'alarms', label: 'Alarme', icon: 'alarm', color: FEATURE.alarms, badge: activeAlarm !== null, onPress: () => setAlarmsVisible(true)},
+          {key: 'features', label: 'Funcții', icon: 'tune-variant', color: FEATURE.features, onPress: () => setFeaturesVisible(true)},
+        ]}
+      />
+
+      {featuresVisible && (
+        <FeaturesPanel
+          uid={auth.currentUser?.uid}
+          close={() => setFeaturesVisible(false)}
+          crash={{enabled: crashEnabled, setEnabled: changeCrashEnabled}}
+          openSos={() => {
+            setFeaturesVisible(false);
+            setSosVisible(true);
+          }}
+          openAlarms={() => {
+            setFeaturesVisible(false);
+            setAlarmsVisible(true);
+          }}
+          openAccount={() => {
+            setFeaturesVisible(false);
+            onOpenAccount();
+          }}
+          replayIntro={() => {
+            setFeaturesVisible(false);
+            onReplayIntro?.();
+          }}
         />
       )}
 
@@ -1061,31 +1133,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
 
-  userHalo: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+  userMarker: {
+    width: 34,
+    height: 34,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(31,106,255,0.19)',
   },
-
-  userHaloInner: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(28,110,255,0.40)',
+  userArrow: {
+    position: 'absolute',
+    top: 0,
+    width: 0,
+    height: 0,
+    borderLeftWidth: 7,
+    borderRightWidth: 7,
+    borderBottomWidth: 11,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: FEATURE.me,
   },
-
+  userArrowHidden: {opacity: 0},
   userDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#298BFF',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: FEATURE.me,
+    borderWidth: 3.5,
     borderColor: '#FFFFFF',
-    borderWidth: 4,
+    elevation: 4,
   },
 
   speedCircle: {
@@ -1337,17 +1412,40 @@ const styles = StyleSheet.create({
   parkingButtonText: {color: '#FFFFFF', fontSize: 24, fontWeight: '800'},
   sosFloating: {
     position: 'absolute',
-    left: 15,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#D7263D',
-    borderWidth: 2,
-    borderColor: '#FFB3BD',
+    left: 16,
+    height: 46,
+    paddingHorizontal: 16,
+    borderRadius: 23,
+    backgroundColor: FEATURE.sos,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
+    gap: 6,
+    elevation: 8,
   },
+  shortcuts: {position: 'absolute', left: 0, right: 0, zIndex: 20},
+  shortcutsRow: {paddingHorizontal: 15, gap: 8},
+  shortcut: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 17,
+    maxWidth: 170,
+    elevation: 5,
+  },
+  shortcutText: {color: '#FFFFFF', fontSize: 13, fontWeight: '800'},
   sosFloatingActive: {borderColor: '#FFFFFF', borderWidth: 4},
   sosFloatingText: {color: '#FFFFFF', fontSize: 16, fontWeight: '900'},
 });
+
+/** Surfaces over the map that follow light/dark mode. */
+const useMapStyles = themed(t =>
+  StyleSheet.create({
+    chrome: {backgroundColor: t.chrome, borderColor: t.line},
+    card: {backgroundColor: t.card, borderColor: t.line},
+    text: {color: t.text},
+    soft: {color: t.soft},
+    field: {backgroundColor: t.field},
+  }),
+);

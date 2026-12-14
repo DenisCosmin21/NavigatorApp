@@ -7,6 +7,7 @@ import {
   Modal,
   ActivityIndicator,
 } from 'react-native';
+import {themed} from './theme';
 
 interface LocationDetailsProps {
   name: string;
@@ -31,6 +32,7 @@ export function LocationDetails({
   onGetDirections,
   onClose,
 }: LocationDetailsProps) {
+  const styles = useStyles();
   return (
     <Modal
       visible={visible}
@@ -98,14 +100,15 @@ export function LocationDetails({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = themed(t =>
+  StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    backgroundColor: t.scrim,
     justifyContent: 'flex-end',
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: t.bg,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     paddingHorizontal: 20,
@@ -130,11 +133,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1C1C1E',
+    color: t.text,
   },
   coordinatesText: {
     fontSize: 13,
-    color: '#8E8E93',
+    color: t.muted,
     marginTop: 2,
   },
   closeButton: {
@@ -142,15 +145,15 @@ const styles = StyleSheet.create({
   },
   closeText: {
     fontSize: 18,
-    color: '#8E8E93',
+    color: t.muted,
   },
   divider: {
     height: 1,
-    backgroundColor: '#E5E5EA',
+    backgroundColor: t.line,
     marginVertical: 12,
   },
   directionsButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#2F7BFF',
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
@@ -162,24 +165,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   favoriteButton: {
-    backgroundColor: '#F9F9FB',
+    backgroundColor: t.card,
     paddingVertical: 13,
     borderRadius: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E5E5EA',
+    borderColor: t.line,
   },
   favoriteButtonActive: {
-    backgroundColor: '#FFFBEA',
-    borderColor: '#F5A623',
+    backgroundColor: 'rgba(236,72,153,0.14)',
+    borderColor: '#EC4899',
   },
   favoriteButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#48484A',
+    color: t.soft,
   },
   favoriteButtonTextActive: {
-    color: '#D48806',
+    color: '#EC4899',
   },
   dismissButton: {
     marginTop: 10,
@@ -188,6 +191,7 @@ const styles = StyleSheet.create({
   },
   dismissText: {
     fontSize: 15,
-    color: '#8E8E93',
+    color: t.muted,
   },
-});
+}),
+);
