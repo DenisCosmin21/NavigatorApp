@@ -25,6 +25,7 @@
           <action android:name="com.google.firebase.MESSAGING_EVENT" />
         </intent-filter>
       </service>
+      <receiver android:name=".ParkingReminderReceiver" android:exported="false" />
       <receiver android:name=".NavigatorWidget" android:exported="false" android:label="Navigator">
         <intent-filter>
           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

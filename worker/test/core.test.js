@@ -74,3 +74,12 @@ test('rejects bad input', async () => {
   assert.equal((await handleEvent('a', {type: 'nope'}, ctx)).status, 400);
   assert.equal((await handleEvent('a', null, ctx)).status, 400);
 });
+
+test('arrived: friends are told once, repeats are throttled', async () => {
+  const {ctx, sent} = fakeDb(base());
+  assert.deepEqual(await handleEvent('a', {type: 'arrived', dest: 'Acasă'}, ctx), {status: 200, sent: 2});
+  assert.match(sent.at(-1).title, /Ana a ajuns/);
+  assert.equal((await handleEvent('a', {type: 'arrived', dest: 'Acasă'}, ctx)).status, 429);
+  // Someone with no friends reaches nobody.
+  assert.deepEqual(await handleEvent('b', {type: 'arrived'}, ctx), {status: 200, sent: 0});
+});

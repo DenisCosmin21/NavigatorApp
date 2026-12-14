@@ -12,7 +12,7 @@ class PlacesPackage : ReactPackage {
         reactContext: ReactApplicationContext
     ): List<NativeModule> {
         return listOf(
-            PlacesModule(reactContext), ArrivalModule(reactContext), LiveShareModule(reactContext), WidgetModule(reactContext), PushModule(reactContext)
+            PlacesModule(reactContext), ArrivalModule(reactContext), LiveShareModule(reactContext), WidgetModule(reactContext), PushModule(reactContext), ParkingReminderModule(reactContext)
         )
     }
 

@@ -20,6 +20,8 @@ import {MaterialCommunityIcons} from '@expo/vector-icons';
 import {FEATURE, themed, useTheme} from './theme';
 import {RadialMenu} from './ui/RadialMenu';
 import {FeaturesPanel} from './FeaturesPanel';
+import {ParkingPanel} from './ParkingPanel';
+import {PREF, usePref} from '../services/prefs';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
 import {LocatingScreen} from './map/LocatingScreen';
 import {useLiveLocation} from './map/useLiveLocation';
@@ -92,6 +94,9 @@ export function GoogleMap({
   const t = useTheme();
   const dyn = useMapStyles();
   const [featuresVisible, setFeaturesVisible] = useState(false);
+  const [parkingVisible, setParkingVisible] = useState(false);
+  const [parkingTimer, setParkingTimer] = usePref(PREF.parkingTimer);
+  const [arrivalNotify, setArrivalNotify] = usePref(PREF.arrivalNotify);
 
   const mapRef = useRef<MapView>(null);
   const lastLocationRef = useRef<Coordinates | null>(null);
@@ -207,16 +212,7 @@ export function GoogleMap({
       ]);
       return;
     }
-    Alert.alert(
-      'Mașina ta',
-      `Ai parcat ${parkedAgo(parking.spot.savedAt)}.`,
-      [
-        {text: 'Șterge', style: 'destructive', onPress: () => parking.clear().catch(() => {})},
-        {text: 'Parchez aici', onPress: saveParkingHere},
-        {text: 'Du-mă la mașină', onPress: goToParking},
-      ],
-      {cancelable: true},
-    );
+    setParkingVisible(true);
   };
 
   useEffect(() => {
@@ -951,11 +947,31 @@ export function GoogleMap({
         ]}
       />
 
+      {parkingVisible && parking.spot && (
+        <ParkingPanel
+          spot={parking.spot}
+          timer={parkingTimer}
+          close={() => setParkingVisible(false)}
+          goToCar={() => {
+            setParkingVisible(false);
+            goToParking();
+          }}
+          parkHere={saveParkingHere}
+          forget={() => {
+            setParkingVisible(false);
+            parking.clear().catch(() => {});
+          }}
+          setPaidUntil={at => parking.setPaidUntil(at).catch(() => Alert.alert('Parcare', 'Nu am putut salva ora.'))}
+        />
+      )}
+
       {featuresVisible && (
         <FeaturesPanel
           uid={auth.currentUser?.uid}
           close={() => setFeaturesVisible(false)}
           crash={{enabled: crashEnabled, setEnabled: changeCrashEnabled}}
+          parkingTimer={{enabled: parkingTimer, setEnabled: setParkingTimer}}
+          arrivalNotify={{enabled: arrivalNotify, setEnabled: setArrivalNotify}}
           openSos={() => {
             setFeaturesVisible(false);
             setSosVisible(true);

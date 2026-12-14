@@ -15,6 +15,8 @@ export function FeaturesPanel({
   uid,
   close,
   crash,
+  parkingTimer,
+  arrivalNotify,
   openSos,
   openAlarms,
   openAccount,
@@ -23,6 +25,8 @@ export function FeaturesPanel({
   uid: string | undefined;
   close: () => void;
   crash: {enabled: boolean; setEnabled: (on: boolean) => void};
+  parkingTimer: {enabled: boolean; setEnabled: (on: boolean) => void};
+  arrivalNotify: {enabled: boolean; setEnabled: (on: boolean) => void};
   openSos: () => void;
   openAlarms: () => void;
   openAccount: () => void;
@@ -63,6 +67,22 @@ export function FeaturesPanel({
         text="„Ești bine?” după un impact puternic în mers"
         value={crash.enabled}
         onChange={crash.setEnabled}
+      />
+      <Toggle
+        icon="timer-sand"
+        color={FEATURE.parking}
+        title="Timer parcare"
+        text="„Plătit până la” și te anunț cu 10 min înainte"
+        value={parkingTimer.enabled}
+        onChange={parkingTimer.setEnabled}
+      />
+      <Toggle
+        icon="map-marker-check"
+        color={FEATURE.stats}
+        title="Am ajuns"
+        text="Prietenii află când ajungi la destinația pe care ai partajat-o"
+        value={arrivalNotify.enabled}
+        onChange={arrivalNotify.setEnabled}
       />
       <Toggle
         icon="history"

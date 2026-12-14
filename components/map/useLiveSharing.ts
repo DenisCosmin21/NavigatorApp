@@ -8,6 +8,7 @@ import {NativeModules} from 'react-native';
 import {auth} from '../../services/firebase';
 import type {RouteData} from '../../services/directionsService';
 import {notifyServer} from '../../services/push';
+import {PREF, readPref} from '../../services/prefs';
 import {watchGroupLocations, watchGroups, type Group, type GroupLocation} from '../../services/groups';
 import {
   clearPosition,
@@ -47,6 +48,8 @@ const native = NativeModules.LiveShare as
 const WRITE_INTERVAL_MS = 10_000;
 /** "Until I arrive" stops once I'm this close to the destination. */
 const ARRIVAL_RADIUS_M = 80;
+/** A share that ends within this distance of its destination counts as "arrived". */
+const ARRIVED_NOTIFY_RADIUS_M = 200;
 const DB_URL = 'https://navigatorapp-eu-7c42-ff547-default-rtdb.europe-west1.firebasedatabase.app';
 const TOKEN_URL = 'https://securetoken.googleapis.com/v1/token';
 const USE_EMULATOR = __DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === '1';
@@ -123,6 +126,22 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
   const [linkPath, setLinkPath] = useState<string | null>(null);
   const [linkName, setLinkName] = useState('');
   const lastWriteRef = useRef(0);
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const targetRef = useRef<Target | null>(null);
+
+  // "Am ajuns": when a share towards a destination ends close to it (the native service or
+  // the arrival check stopped it), tell my friends, if I turned that on in Funcții.
+  useEffect(() => {
+    const previous = targetRef.current;
+    targetRef.current = arriveAt;
+    if (!previous || arriveAt) return;
+    const here = locationRef.current;
+    if (!here || distanceMeters(here, previous) > ARRIVED_NOTIFY_RADIUS_M) return;
+    readPref(PREF.arrivalNotify).then(on => {
+      if (on) notifyServer({type: 'arrived', dest: previous.name});
+    });
+  }, [arriveAt]);
 
   useEffect(() => {
     if (!uid) return;

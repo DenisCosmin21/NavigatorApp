@@ -22,6 +22,13 @@ exports.liveChange = (before, after, person) => {
   };
 };
 
+/** "Am ajuns": the sender chose to tell their friends they reached a destination. */
+exports.arrived = (person, dest) => ({
+  kind: 'live',
+  title: `${who(person)} a ajuns`,
+  body: dest ? `A ajuns la ${dest}.` : 'A ajuns la destinație.',
+});
+
 exports.groupShare = (person, groupName) => ({
   kind: 'group',
   title: `${who(person)} partajează în „${groupName}”`,

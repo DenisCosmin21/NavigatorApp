@@ -5,14 +5,14 @@ import notify from '../../functions/notify.js';
 
 const MINUTE = 60 * 1000;
 /** Minimum gap between two notifications of the same kind from the same sender. */
-export const THROTTLE = {request: 10 * MINUTE, live: 5 * MINUTE, sos: 2 * MINUTE, group: 5 * MINUTE, added: 24 * 60 * MINUTE};
+export const THROTTLE = {request: 10 * MINUTE, live: 5 * MINUTE, sos: 2 * MINUTE, group: 5 * MINUTE, added: 24 * 60 * MINUTE, arrived: 10 * MINUTE};
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * @param sender uid from a verified ID token
- * @param event {type: 'request', to} | {type: 'live', sos?} | {type: 'group', gid} | {type: 'added', gid}
+ * @param event {type: 'request', to} | {type: 'live', sos?} | {type: 'group', gid} | {type: 'added', gid} | {type: 'arrived', dest?}
  * @param ctx {get(path), set(path, value), remove(path), send(token, note) -> 'ok'|'gone'|'error', now(), wait?}
  * @returns {status, sent}
  */
@@ -42,6 +42,12 @@ export async function handleEvent(sender, event, ctx) {
     if (!ready(live)) return {status: 404};
     note = notify.liveChange(live.sos ? {} : null, live, await person(sender));
     key = live.sos ? 'sos' : 'live';
+    targets = Object.keys((await ctx.get('friends/' + sender)) || {});
+  } else if (type === 'arrived') {
+    // Nothing to verify beyond "this is my friend list": the sender only reaches their own friends.
+    const dest = typeof event.dest === 'string' ? event.dest.trim().slice(0, 60) : '';
+    note = notify.arrived(await person(sender), dest);
+    key = 'arrived';
     targets = Object.keys((await ctx.get('friends/' + sender)) || {});
   } else if (type === 'group' || type === 'added') {
     if (!ID.test(event.gid || '')) return {status: 400};
