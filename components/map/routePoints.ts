@@ -1,7 +1,7 @@
 // Route polyline handed to the native services (alarm, live sharing) so they can
 // measure the distance left along the road instead of in a straight line.
 import type {RouteData} from '../../services/directionsService';
-import {distanceMeters} from './useLiveSharing';
+import {distanceMeters} from '../../services/geoMath';
 
 const MAX_POINTS = 1500;
 /** The route must end this close to the target to belong to it. */

@@ -6,21 +6,17 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 
 // Native/Firebase modules cannot load in the Jest environment.
-jest.mock('../services/firebase', () => ({
-  auth: {currentUser: null},
-  saveProfile: jest.fn(() => Promise.resolve()),
-  rememberDestination: jest.fn(() => Promise.resolve()),
-}));
-jest.mock('firebase/auth', () => ({
-  // Signed-out user: callback gets null, unsubscribe is a no-op.
-  onAuthStateChanged: (_auth: unknown, cb: (user: null) => void) => {
+jest.mock('../services/authService', () => ({
+  watchAuthUser: (cb: (user: null) => void) => {
     cb(null);
     return () => {};
   },
+  syncUserProfile: jest.fn(() => Promise.resolve()),
 }));
-jest.mock('@react-native-async-storage/async-storage', () => ({
-  __esModule: true,
-  default: {getItem: jest.fn(() => Promise.resolve(null)), setItem: jest.fn(() => Promise.resolve())},
+jest.mock('../services/preferencesService', () => ({
+  shouldShowOnboarding: jest.fn(() => Promise.resolve(false)),
+  markOnboardingDone: jest.fn(() => Promise.resolve()),
+  pinHomeScreenWidget: jest.fn(() => Promise.resolve('unsupported')),
 }));
 jest.mock('@expo/vector-icons', () => ({MaterialCommunityIcons: () => null}));
 jest.mock('../components/GoogleMap', () => ({GoogleMap: () => null}));
@@ -32,8 +28,9 @@ test('renders correctly', async () => {
   // The splash animation runs on timers: fake them, and unmount before the test ends.
   jest.useFakeTimers();
   let tree: ReactTestRenderer.ReactTestRenderer | undefined;
-  await ReactTestRenderer.act(() => {
+  await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(<App />);
+    await Promise.resolve();
   });
   await ReactTestRenderer.act(() => {
     jest.runOnlyPendingTimers();

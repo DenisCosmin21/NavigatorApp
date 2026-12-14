@@ -1,8 +1,6 @@
 // V3: first-run introduction (4 pages, shown once; "Sari peste" skips it).
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
 import {
-  NativeModules,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -16,13 +14,22 @@ import {
 import {Alert} from './ui/Dialog';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
-const DONE_KEY = '@navigator_onboarding_v1';
+import {
+  markOnboardingDone,
+  pinHomeScreenWidget,
+  shouldShowOnboarding,
+} from '../services/preferencesService';
 
 async function addWidget() {
-  const widget = NativeModules.Widget as {requestPin?(): Promise<string>} | undefined;
-  const result = await widget?.requestPin?.().catch(() => 'unsupported');
-  if (result === 'added') Alert.alert('Widget', 'Widgetul e deja pe ecranul telefonului.');
-  else if (result !== 'asked') Alert.alert('Adaugă widgetul', 'Ține apăsat pe ecranul telefonului → Widgeturi → Navigator.');
+  const result = await pinHomeScreenWidget();
+  if (result === 'added') {
+    Alert.alert('Widget', 'Widgetul e deja pe ecranul telefonului.');
+  } else if (result !== 'asked') {
+    Alert.alert(
+      'Adaugă widgetul',
+      'Ține apăsat pe ecranul telefonului → Widgeturi → Navigator.',
+    );
+  }
 }
 
 const PAGES = [
@@ -56,13 +63,25 @@ const PAGES = [
 export function useOnboarding() {
   const [show, setShow] = useState<boolean | null>(null);
   useEffect(() => {
-    AsyncStorage.getItem(DONE_KEY)
-      .then(value => setShow(value !== 'done'))
-      .catch(() => setShow(false));
+    let active = true;
+    shouldShowOnboarding()
+      .then(shouldShow => {
+        if (active) {
+          setShow(shouldShow);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setShow(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   const finish = () => {
     setShow(false);
-    AsyncStorage.setItem(DONE_KEY, 'done').catch(() => {});
+    markOnboardingDone();
   };
   const replay = () => setShow(true);
   return {show, finish, replay};

@@ -1,14 +1,17 @@
 // V3 "Funcții": every optional feature in one place, as colored cards with a switch,
 // plus shortcuts (SOS contacts, alarms, widget, account, the intro again).
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useRef, useState} from 'react';
-import {Animated, NativeModules, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Animated, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Alert} from './ui/Dialog';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
 
 import {Panel} from './Panel';
 import {FEATURE, themed} from './theme';
-import {historyKey} from '../services/firebase';
+import {
+  isDestinationHistoryEnabled,
+  setDestinationHistoryEnabled,
+} from '../services/authService';
+import {pinHomeScreenWidget} from '../services/preferencesService';
 
 type Icon = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
@@ -43,25 +46,44 @@ export function FeaturesPanel({
   const [history, setHistory] = useState(false);
 
   useEffect(() => {
-    if (!uid) return;
-    AsyncStorage.getItem(historyKey(uid)).then(value => setHistory(value === 'yes')).catch(() => {});
+    if (!uid) {
+      return;
+    }
+    let active = true;
+    isDestinationHistoryEnabled(uid)
+      .then(enabled => {
+        if (active) {
+          setHistory(enabled);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [uid]);
 
   const changeHistory = (on: boolean) => {
     if (!uid) {
-      Alert.alert('Istoric destinații', 'Conectează-te ca să salvezi destinațiile în cont.');
+      Alert.alert(
+        'Istoric destinații',
+        'Conectează-te ca să salvezi destinațiile în cont.',
+      );
       return;
     }
     setHistory(on);
-    AsyncStorage.setItem(historyKey(uid), on ? 'yes' : 'no').catch(() => {});
+    setDestinationHistoryEnabled(uid, on).catch(() => {});
   };
 
   const addWidget = async () => {
-    const widget = NativeModules.Widget as {requestPin?(): Promise<string>} | undefined;
-    const result = await widget?.requestPin?.().catch(() => 'unsupported');
-    if (result === 'added') Alert.alert('Widget', 'Widgetul e deja pe ecranul telefonului.');
-    else if (result !== 'asked')
-      Alert.alert('Adaugă widgetul', 'Ține apăsat pe ecranul telefonului → Widgeturi → Navigator, apoi trage-l unde vrei.');
+    const result = await pinHomeScreenWidget();
+    if (result === 'added') {
+      Alert.alert('Widget', 'Widgetul e deja pe ecranul telefonului.');
+    } else if (result !== 'asked') {
+      Alert.alert(
+        'Adaugă widgetul',
+        'Ține apăsat pe ecranul telefonului → Widgeturi → Navigator, apoi trage-l unde vrei.',
+      );
+    }
   };
 
   return (

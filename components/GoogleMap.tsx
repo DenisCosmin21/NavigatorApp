@@ -1,11 +1,8 @@
-
-import {auth, rememberDestination} from '../services/firebase';
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
   AppState,
   Linking,
-  NativeModules,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -27,7 +24,7 @@ import {useZones} from './map/useZones';
 import {useFriendTrails} from './map/useFriendTrails';
 import {decodePath} from './map/pathMath';
 import {useTripStats} from './map/useTripStats';
-import {PREF, usePref} from '../services/prefs';
+import {usePreference} from './map/usePreference';
 import {DARK_MAP_STYLE} from './map/darkMapStyle';
 import {LocatingScreen} from './map/LocatingScreen';
 import {useLiveLocation} from './map/useLiveLocation';
@@ -36,21 +33,28 @@ import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
 import {useLiveSharing} from './map/useLiveSharing';
 import {clock, LivePanel} from './social/LivePanel';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {CRASH_KEY, SosPanel, startSos} from './social/SosPanel';
+import {SosPanel, startSos} from './social/SosPanel';
 import {CrashAlert} from './social/CrashAlert';
 import {useCrashDetection} from './social/crash';
 import {parkedAgo, useParking} from './map/useParking';
 import {parsePlaceLink, widgetPlaces, type LinkedPlace} from './map/deepLink';
-import {registerPush} from '../services/push';
-import type {FriendLocation} from '../services/social';
+import {getCurrentUser, rememberDestination} from '../services/authService';
+import {
+  PREF,
+  readCrashDetectionEnabled,
+  syncWidgetPlaces,
+  writeCrashDetectionEnabled,
+} from '../services/preferencesService';
+import {registerPush} from '../services/pushService';
+import type {FriendLocation} from '../services/socialService';
 import {LocationDetails} from './LocationDetails';
 import {NavigationOverlay} from './NavigationOverlay';
 import {useNavigation} from './map/useNavigation';
 import type {NavInfo} from './map/navMath';
 import {FavoritesList} from './FavoritesList';
 import {Alarms, useAlarm, type Alarm} from './Alarms';
-import {fetchRoute, type RouteData} from '../services/directionsService';
+import type {RouteData} from '../services/directionsService';
+import {computeRoute} from '../services/navigationService';
 import type {FavoriteLocation} from '../services/favoritesService';
 import {
   DestinationSearch,
@@ -64,11 +68,6 @@ type Coordinates = {
   longitude: number;
 };
 
-type PlacesNativeModule = {
-  getApiKey?(): Promise<string>;
-};
-
-
 type GoogleMapProps = {
   destination: Destination | null;
   onDestinationChange: (
@@ -77,10 +76,6 @@ type GoogleMapProps = {
   onOpenAccount: () => void;
   onReplayIntro?: () => void;
 };
-
-const PlacesModule = NativeModules.PlacesModule as
-  | PlacesNativeModule
-  | undefined;
 
 /** "@ana · acum 2 min", plus "spre X · ajunge ~18:40" when they're on their way. */
 function friendLine(friend: FriendLocation & {groupName?: string}) {
@@ -107,9 +102,9 @@ export function GoogleMap({
   const [statsVisible, setStatsVisible] = useState(false);
   const [zonesVisible, setZonesVisible] = useState(false);
   const places = useZones();
-  const [zoneAlerts, setZoneAlerts] = usePref(PREF.zoneAlerts);
-  const [parkingTimer, setParkingTimer] = usePref(PREF.parkingTimer);
-  const [arrivalNotify, setArrivalNotify] = usePref(PREF.arrivalNotify);
+  const [zoneAlerts, setZoneAlerts] = usePreference(PREF.zoneAlerts);
+  const [parkingTimer, setParkingTimer] = usePreference(PREF.parkingTimer);
+  const [arrivalNotify, setArrivalNotify] = usePreference(PREF.arrivalNotify);
 
   const mapRef = useRef<MapView>(null);
   const lastLocationRef = useRef<Coordinates | null>(null);
@@ -180,19 +175,15 @@ export function GoogleMap({
   });
 
   // In-app navigation (V4): „Start” keeps you in the app; no voice.
-  const routesKey = async () => {
-    // A dedicated Routes key (EXPO_PUBLIC_ROUTES_API_KEY in .env.local) wins; otherwise the Maps key.
-    const key = process.env.EXPO_PUBLIC_ROUTES_API_KEY || (await PlacesModule?.getApiKey?.());
-    if (!key) throw new Error('Cheia Google Maps lipsește.');
-    return key as string;
-  };
   const destinationRef = useRef(destination);
   destinationRef.current = destination;
   const navigation = useNavigation({
     reroute: async from => {
       const target = destinationRef.current;
-      if (!target) throw new Error('Fără destinație.');
-      const fresh = await fetchRoute(from, target, await routesKey());
+      if (!target) {
+        throw new Error('Fără destinație.');
+      }
+      const fresh = await computeRoute(from, target);
       setRoute(fresh);
       return fresh;
     },
@@ -205,6 +196,7 @@ export function GoogleMap({
   });
   navUpdateRef.current = navigation.update;
   const navigating = navigation.active;
+  const stopNav = navigation.stop;
 
   /** Back from the tilted navigation view to the normal map. */
   const flatCamera = () => {
@@ -214,11 +206,13 @@ export function GoogleMap({
 
   // The destination was cleared (or changed) while navigating: stop.
   useEffect(() => {
-    if (navigation.active && destination === null) navigation.stop();
-  }, [destination, navigation]);
+    if (navigating && destination === null) {
+      stopNav();
+    }
+  }, [destination, navigating, stopNav]);
 
   const stopNavigation = () => {
-    navigation.stop();
+    stopNav();
     followLocationRef.current = true;
     flatCamera();
   };
@@ -236,7 +230,8 @@ export function GoogleMap({
     return () => subscription.remove();
   }, []);
 
-  const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation, {zones: places.zones, enabled: zoneAlerts});
+  const signedInUid = getCurrentUser()?.uid;
+  const liveSharing = useLiveSharing(signedInUid, currentLocation, {zones: places.zones, enabled: zoneAlerts});
   // Friends on the move: the route still ahead of them (if they shared one) and where they've been.
   const movingFriends = [
     ...liveSharing.friendLocations.map(f => ({key: 'friend-' + f.uid, color: f.sos ? FEATURE.sos : FEATURE.friends, ...f})),
@@ -248,11 +243,21 @@ export function GoogleMap({
   const [crashEnabled, setCrashEnabled] = useState(true);
   const [crashAlert, setCrashAlert] = useState(false);
   useEffect(() => {
-    AsyncStorage.getItem(CRASH_KEY).then(value => setCrashEnabled(value !== 'off')).catch(() => {});
+    let active = true;
+    readCrashDetectionEnabled()
+      .then(enabled => {
+        if (active) {
+          setCrashEnabled(enabled);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
   const changeCrashEnabled = (on: boolean) => {
     setCrashEnabled(on);
-    AsyncStorage.setItem(CRASH_KEY, on ? 'on' : 'off').catch(() => {});
+    writeCrashDetectionEnabled(on);
   };
   useCrashDetection(crashEnabled && !crashAlert, speedKmh, () => setCrashAlert(true));
 
@@ -397,15 +402,13 @@ export function GoogleMap({
   };
 
   // Push notifications for this account on this device (no-op in builds without push).
-  const signedInUid = auth.currentUser?.uid;
   useEffect(() => {
     if (signedInUid) registerPush(signedInUid).catch(() => {});
   }, [signedInUid]);
 
   // Home-screen widget: keep its places current, and open the place it was tapped on.
   useEffect(() => {
-    const widget = NativeModules.Widget as {update(json: string): Promise<boolean>} | undefined;
-    widget?.update(JSON.stringify(widgetPlaces(favorites, parking.spot))).catch(() => {});
+    syncWidgetPlaces(widgetPlaces(favorites, parking.spot));
   }, [favorites, parking.spot]);
 
   const [linkedPlace, setLinkedPlace] = useState<LinkedPlace | null>(null);
@@ -487,15 +490,12 @@ export function GoogleMap({
     setRouteLoading(true);
 
     try {
-      const apiKey = await routesKey();
-
-      const routeData = await fetchRoute(
+      const routeData = await computeRoute(
         lastLocationRef.current,
         {
           latitude: destination.latitude,
           longitude: destination.longitude,
         },
-        apiKey,
       );
 
       followLocationRef.current = false;
@@ -524,7 +524,7 @@ export function GoogleMap({
     }
 
     try {
-      const uid = auth.currentUser?.uid;
+      const uid = getCurrentUser()?.uid;
       if (!route || !navigation.start(route, lastLocationRef.current)) {
         toast('Calculează întâi traseul.', {icon: 'map-marker-path', color: FEATURE.alarms});
         return;
@@ -1180,7 +1180,7 @@ export function GoogleMap({
 
       {featuresVisible && (
         <FeaturesPanel
-          uid={auth.currentUser?.uid}
+          uid={signedInUid}
           close={() => setFeaturesVisible(false)}
           crash={{enabled: crashEnabled, setEnabled: changeCrashEnabled}}
           parkingTimer={{enabled: parkingTimer, setEnabled: setParkingTimer}}
@@ -1212,7 +1212,7 @@ export function GoogleMap({
 
       {liveVisible && (
         <LivePanel
-          uid={auth.currentUser?.uid}
+          uid={signedInUid}
           live={liveSharing}
           destination={destination}
           route={route}

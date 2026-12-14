@@ -1,47 +1,48 @@
 // V3 zone alerts: my places, kept on this phone only.
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useCallback, useEffect, useState} from 'react';
 
-import {makeZone, type Zone} from './zoneMath';
-
-const KEY = '@navigator_zones_v1';
-const MAX_ZONES = 10;
-
-function valid(list: unknown): Zone[] {
-  if (!Array.isArray(list)) return [];
-  return list
-    .map(z => makeZone(z?.name ?? '', Number(z?.latitude), Number(z?.longitude), Number(z?.radius), String(z?.id ?? '')))
-    .filter((z): z is Zone => z !== null && z.id !== '');
-}
+import type {ZoneDto} from '../../dtos';
+import {addZone, loadZones, removeZone} from '../../services/zonesService';
 
 export function useZones() {
-  const [zones, setZones] = useState<Zone[]>([]);
+  const [zones, setZones] = useState<ZoneDto[]>([]);
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then(raw => setZones(valid(raw ? JSON.parse(raw) : [])))
-      .catch(() => setZones([]));
-  }, []);
-
-  const persist = useCallback(async (next: Zone[]) => {
-    await AsyncStorage.setItem(KEY, JSON.stringify(next));
-    setZones(next);
+    let active = true;
+    loadZones().then(loaded => {
+      if (active) {
+        setZones(loaded);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   /** Returns an error message, or null when the place was saved. */
   const add = useCallback(
-    async (name: string, latitude: number, longitude: number, radius: number) => {
-      const zone = makeZone(name, latitude, longitude, radius);
-      if (!zone) return 'Scrie un nume pentru loc.';
-      if (zones.length >= MAX_ZONES) return `Poți avea cel mult ${MAX_ZONES} locuri.`;
-      if (zones.some(z => z.name.toLowerCase() === zone.name.toLowerCase())) return 'Ai deja un loc cu acest nume.';
-      await persist([...zones, zone]);
-      return null;
+    async (
+      name: string,
+      latitude: number,
+      longitude: number,
+      radius: number,
+    ) => {
+      const result = await addZone(zones, name, latitude, longitude, radius);
+      if (!result.error) {
+        setZones(result.zones);
+      }
+      return result.error;
     },
-    [zones, persist],
+    [zones],
   );
 
-  const remove = useCallback((id: string) => persist(zones.filter(z => z.id !== id)), [zones, persist]);
+  const remove = useCallback(
+    async (id: string) => {
+      const updated = await removeZone(zones, id);
+      setZones(updated);
+    },
+    [zones],
+  );
 
   return {zones, add, remove};
 }

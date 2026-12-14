@@ -16,7 +16,7 @@ import {
   watchRequests,
   watchSentRequests,
   type Person,
-} from '../../services/social';
+} from '../../services/socialService';
 import {themed} from '../theme';
 
 const REQUEST_MESSAGES: Record<string, string> = {

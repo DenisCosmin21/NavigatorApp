@@ -1,27 +1,25 @@
 // V3: SOS. One button: friends see my location live (marked SOS) and the SMS app
 // opens with a help message and a map link for my emergency contacts. The user
 // still presses Send in the SMS app: nothing is sent without them.
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {useEffect, useState} from 'react';
 import {Linking, Text, TextInput, TouchableOpacity, View, StyleSheet} from 'react-native';
 import {Alert} from '../ui/Dialog';
 
 import {Btn, Panel, ui} from '../Panel';
 import {FEATURE} from '../theme';
-import {askNotificationPermission} from './LivePanel';
 import type {useLiveSharing} from '../map/useLiveSharing';
-import {cleanPhone, sosMessage} from './sos';
+import {requestLiveShareNotificationPermission} from '../../services/liveShareService';
+import {
+  addSosContactToList,
+  loadSosContacts,
+  MAX_SOS_CONTACTS,
+  saveSosContacts,
+} from '../../services/preferencesService';
+import {sosMessage} from './sos';
 
 type Live = ReturnType<typeof useLiveSharing>;
-const CONTACTS_KEY = '@navigator_sos_contacts';
-const MAX_CONTACTS = 5;
+const MAX_CONTACTS = MAX_SOS_CONTACTS;
 const SOS_SHARE_MS = 60 * 60 * 1000;
-export const CRASH_KEY = '@navigator_crash_detection';
-
-async function savedContacts(): Promise<string[]> {
-  const list = JSON.parse((await AsyncStorage.getItem(CONTACTS_KEY).catch(() => null)) ?? '[]');
-  return Array.isArray(list) ? list.filter(item => typeof item === 'string') : [];
-}
 
 /** SOS: friends see me live (marked SOS, and get a notification); the SMS app opens for my contacts. */
 export async function startSos(
@@ -32,13 +30,15 @@ export async function startSos(
   let sharing = false;
   if (live.canShare) {
     try {
-      await askNotificationPermission();
+      await requestLiveShareNotificationPermission();
       await live.start(SOS_SHARE_MS, {audience: {kind: 'friends'}, sos: true});
       sharing = true;
     } catch {}
   }
-  const contacts = await savedContacts();
-  if (!contacts.length && !options.smsWithoutContacts) return;
+  const contacts = await loadSosContacts();
+  if (!contacts.length && !options.smsWithoutContacts) {
+    return;
+  }
   const body = encodeURIComponent(sosMessage(location, sharing));
   // The SMS app opens with the message filled in; the user presses Send.
   Linking.openURL(`sms:${contacts.join(';')}?body=${body}`).catch(() =>
@@ -61,21 +61,33 @@ export function SosPanel({
   const [phone, setPhone] = useState('');
 
   useEffect(() => {
-    savedContacts().then(setContacts).catch(() => {});
+    let active = true;
+    loadSosContacts()
+      .then(list => {
+        if (active) {
+          setContacts(list);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const save = (next: string[]) => {
     setContacts(next);
-    AsyncStorage.setItem(CONTACTS_KEY, JSON.stringify(next)).catch(() => {});
+    saveSosContacts(next);
   };
 
   const add = () => {
-    const value = cleanPhone(phone);
-    if (!value) {
-      Alert.alert('Contact SOS', 'Scrie un număr de telefon, de exemplu +40712345678.');
+    const result = addSosContactToList(contacts, phone);
+    if (result.error) {
+      Alert.alert('Contact SOS', result.error);
       return;
     }
-    if (!contacts.includes(value)) save([...contacts, value].slice(0, MAX_CONTACTS));
+    if (result.contacts !== contacts) {
+      save(result.contacts);
+    }
     setPhone('');
   };
 

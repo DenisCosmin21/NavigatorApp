@@ -1,6 +1,6 @@
 // V3: "Locație live" panel - share with all friends or with a group, and manage groups.
 import React, {useState} from 'react';
-import {PermissionsAndroid, Platform, Share, Text, TextInput, View} from 'react-native';
+import {Share, Text, TextInput, View} from 'react-native';
 import {Alert} from '../ui/Dialog';
 
 import {Btn, Panel, ui} from '../Panel';
@@ -8,9 +8,16 @@ import {FEATURE} from '../theme';
 import {routePoints} from '../map/routePoints';
 import type {Audience, ShareOptions, useLiveSharing} from '../map/useLiveSharing';
 import type {RouteData} from '../../services/directionsService';
-import {createGroup, deleteGroup, GROUP_NAME_MAX, leaveGroup, type Group} from '../../services/groups';
-import {MAX_SHARE_DURATION_MS} from '../../services/social';
-import {auth} from '../../services/firebase';
+import {
+  createGroup,
+  deleteGroup,
+  GROUP_NAME_MAX,
+  leaveGroup,
+  type Group,
+} from '../../services/groupsService';
+import {MAX_SHARE_DURATION_MS} from '../../services/socialService';
+import {getCurrentUser} from '../../services/authService';
+import {requestLiveShareNotificationPermission} from '../../services/liveShareService';
 
 type Live = ReturnType<typeof useLiveSharing>;
 type Place = {latitude: number; longitude: number; name: string};
@@ -21,10 +28,7 @@ export function clock(ms: number) {
 }
 
 export async function askNotificationPermission() {
-  if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-    // The ongoing "sharing" notification (with its Stop button) needs this.
-    await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
-  }
+  await requestLiveShareNotificationPermission();
 }
 
 function audienceLabel(audience: Audience) {
@@ -67,7 +71,7 @@ export function LivePanel({
 
   const sendLink = async () => {
     try {
-      const url = await live.addLink(auth.currentUser?.displayName || 'Un prieten');
+      const url = await live.addLink(getCurrentUser()?.displayName || 'Un prieten');
       const where = live.arriveAt ? ` și când ajung la ${live.arriveAt.name}` : '';
       await Share.share({message: `Vezi unde sunt${where}: ${url}\nLinkul merge cât timp partajez.`});
     } catch (error) {

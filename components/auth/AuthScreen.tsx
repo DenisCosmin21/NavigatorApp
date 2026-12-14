@@ -15,8 +15,14 @@ import {
 } from 'react-native';
 import {Alert} from '../ui/Dialog';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile} from 'firebase/auth';
-import {auth, saveProfile} from '../../services/firebase';
+import {
+  getCurrentUser,
+  isValidEmail,
+  mapAuthError,
+  registerUser,
+  requestPasswordReset,
+  signInUser,
+} from '../../services/authService';
 import {Account} from './Account';
 import type {Destination} from '../search/DestinationSearch';
 import {themed, useTheme} from '../theme';
@@ -126,18 +132,23 @@ export function AuthScreen({onBack, onSelectDestination}: AuthScreenProps) {
   };
 
   const reset = async () => {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Introdu adresa de email pentru resetare.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await sendPasswordResetEmail(auth, email.trim());
-      Alert.alert('Resetare parolă', 'Dacă există un cont, vei primi un email cu instrucțiuni.');
+      await requestPasswordReset(email);
+      Alert.alert(
+        'Resetare parolă',
+        'Dacă există un cont, vei primi un email cu instrucțiuni.',
+      );
     } catch {
       setError('Cererea nu a putut fi trimisă. Încearcă mai târziu.');
-    } finally {setBusy(false);}
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -148,7 +159,7 @@ export function AuthScreen({onBack, onSelectDestination}: AuthScreenProps) {
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!isValidEmail(email)) {
       setError('Introdu o adresă de email validă.');
       return;
     }
@@ -163,37 +174,43 @@ export function AuthScreen({onBack, onSelectDestination}: AuthScreenProps) {
       return;
     }
 
-    if (busy) return;
+    if (busy) {
+      return;
+    }
     setBusy(true);
     try {
       if (isRegister) {
-        const {user} = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        const displayName = name.trim().slice(0,120);
-        try {
-          await updateProfile(user, {displayName});
-          await saveProfile(user.uid, displayName);
-        } catch {
-          Alert.alert('Cont creat', 'Numele nu a putut fi sincronizat complet.');
+        const result = await registerUser({
+          email,
+          password,
+          displayName: name,
+        });
+        if (!result.profileSynced) {
+          Alert.alert(
+            'Cont creat',
+            'Numele nu a putut fi sincronizat complet.',
+          );
         }
       } else {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        await signInUser({email, password});
       }
       onBack();
     } catch (e) {
-      const code = (e as {code?: string}).code;
-      const messages: Record<string,string> = {
-        'auth/invalid-credential': 'Emailul sau parola sunt incorecte.',
-        'auth/email-already-in-use': 'Adresa este deja folosită. Încearcă să te conectezi.',
-        'auth/too-many-requests': 'Prea multe încercări. Revino mai târziu.',
-        'auth/network-request-failed': 'Verifică conexiunea la internet.',
-        'auth/weak-password': 'Alege o parolă mai puternică.',
-      };
-      setError(messages[code ?? ''] ?? 'Nu am putut finaliza cererea. Încearcă din nou.');
-    } finally {setBusy(false);}
+      setError(mapAuthError(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  if (auth.currentUser && !busy) {
-    return <Account user={auth.currentUser} onBack={onBack} onSelectDestination={onSelectDestination} />;
+  const currentUser = getCurrentUser();
+  if (currentUser && !busy) {
+    return (
+      <Account
+        user={currentUser}
+        onBack={onBack}
+        onSelectDestination={onSelectDestination}
+      />
+    );
   }
 
   return (

@@ -3,8 +3,11 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Pressable, StyleSheet, Text, View} from 'react-native';
 import {MaterialCommunityIcons} from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import {
+  markMenuHintSeen,
+  shouldShowMenuHint,
+} from '../../services/preferencesService';
 import {FEATURE, useTheme} from '../theme';
 
 export type MenuItem = {
@@ -43,9 +46,9 @@ export function RadialMenu({items, bottom, badge, hidden}: {items: MenuItem[]; b
   useEffect(() => {
     let alive = true;
     const timer = setTimeout(() => {
-      AsyncStorage.getItem(HINT_KEY)
-        .then(seen => {
-          if (!alive || seen) return;
+      shouldShowMenuHint()
+        .then(shouldShow => {
+          if (!alive || !shouldShow) return;
           setHint(true);
           Animated.timing(hintFade, {toValue: 1, duration: 300, useNativeDriver: true}).start();
         })
@@ -60,7 +63,7 @@ export function RadialMenu({items, bottom, badge, hidden}: {items: MenuItem[]; b
   const toggle = () => {
     if (hint) {
       setHint(false);
-      AsyncStorage.setItem(HINT_KEY, '1').catch(() => {});
+      markMenuHintSeen();
     }
     setOpen(value => !value);
   };
@@ -155,8 +158,6 @@ export function RadialMenu({items, bottom, badge, hidden}: {items: MenuItem[]; b
     </>
   );
 }
-
-const HINT_KEY = '@navigator_hint_menu_v1';
 
 const styles = StyleSheet.create({
   hint: {

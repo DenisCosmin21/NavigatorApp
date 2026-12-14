@@ -13,21 +13,24 @@ import {GoogleMap} from './components/GoogleMap';
 import {AuthScreen} from './components/auth/AuthScreen';
 import {Onboarding, useOnboarding} from './components/Onboarding';
 import {DialogHost, ToastHost} from './components/ui/Dialog';
-import {auth, saveProfile} from './services/firebase';
-import {onAuthStateChanged} from 'firebase/auth';
+import {syncUserProfile, watchAuthUser} from './services/authService';
 import type {Destination} from './components/search/DestinationSearch';
 
 function App() {
   const [uid, setUid] = useState<string | null>();
-  useEffect(() => onAuthStateChanged(auth, user => {
-    setUid(user?.uid ?? null);
-    if (user?.displayName && auth.currentUser?.uid === user.uid) {
-      saveProfile(user.uid, user.displayName.slice(0, 120)).catch(() =>
-        console.warn('Sincronizarea numelui a eșuat.'),
-      );
-    }
-    setDestination(null);
-  }), []);
+  useEffect(
+    () =>
+      watchAuthUser(user => {
+        setUid(user?.uid ?? null);
+        if (user?.displayName) {
+          syncUserProfile(user.uid, user.displayName).catch(() =>
+            console.warn('Sincronizarea numelui a eșuat.'),
+          );
+        }
+        setDestination(null);
+      }),
+    [],
+  );
   const [showAuth, setShowAuth] = useState(false);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [showSplash, setShowSplash] = useState(true);
