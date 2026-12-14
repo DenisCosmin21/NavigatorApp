@@ -151,6 +151,7 @@ export function GoogleMap({
     gpsToast,
     setGpsToast,
     speedKmh,
+    accuracyMeters,
     retryLocation,
   } = useLiveLocation(next => {
     lastLocationRef.current = next;
@@ -569,6 +570,18 @@ export function GoogleMap({
 
           setSearchKey(value => value + 1);
         }}>
+
+        {currentLocation && locationAllowed && accuracyMeters !== null && accuracyMeters >= 20 && (
+          // Only worth drawing when the fix is rough: a faint circle in real meters (not screen pixels).
+          <Circle
+            center={currentLocation}
+            radius={Math.min(accuracyMeters, 500)}
+            strokeWidth={1}
+            strokeColor={FEATURE.me + '55'}
+            fillColor={FEATURE.me + '1F'}
+            zIndex={1}
+          />
+        )}
 
         {currentLocation && locationAllowed && (
           <Marker

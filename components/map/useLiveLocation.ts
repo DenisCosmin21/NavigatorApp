@@ -35,6 +35,8 @@ export function useLiveLocation(
   const [gpsToast, setGpsToast] =
     useState(false);
 
+  const [accuracyMeters, setAccuracyMeters] = useState<number | null>(null);
+
   const [speedKmh, setSpeedKmh] =
     useState(0);
 
@@ -62,6 +64,7 @@ export function useLiveLocation(
       };
 
       setCurrentLocation(next);
+      setAccuracyMeters(position.accuracy ?? null);
       setInitialLocation(previous => previous ?? next);
       setLocationError('');
 
@@ -176,6 +179,7 @@ export function useLiveLocation(
     gpsToast,
     setGpsToast,
     speedKmh,
+    accuracyMeters,
     retryLocation,
   };
 }

@@ -9,6 +9,8 @@ export interface LatLng {
 
 export interface LiveCoordinates extends LatLng {
   speed: number | null;
+  /** Horizontal accuracy in meters, when the device reports it. */
+  accuracy?: number | null;
 }
 
 export async function requestLocationPermission(): Promise<boolean> {
@@ -85,6 +87,7 @@ export function watchCurrentCoordinates(
         latitude: position.coords.latitude,
         longitude: position.coords.longitude,
         speed: position.coords.speed ?? null,
+        accuracy: position.coords.accuracy ?? null,
       });
     },
     error => onError(error.message),
