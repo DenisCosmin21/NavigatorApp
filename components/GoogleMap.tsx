@@ -1,5 +1,4 @@
 
-import {openDirections} from '../services/navigationService';
 import {auth, rememberDestination} from '../services/firebase';
 import React, {useEffect, useRef, useState} from 'react';
 import {
@@ -46,6 +45,9 @@ import {parsePlaceLink, widgetPlaces, type LinkedPlace} from './map/deepLink';
 import {registerPush} from '../services/push';
 import type {FriendLocation} from '../services/social';
 import {LocationDetails} from './LocationDetails';
+import {NavigationOverlay} from './NavigationOverlay';
+import {useNavigation} from './map/useNavigation';
+import type {NavInfo} from './map/navMath';
 import {FavoritesList} from './FavoritesList';
 import {Alarms, useAlarm, type Alarm} from './Alarms';
 import {fetchRoute, type RouteData} from '../services/directionsService';
@@ -112,6 +114,8 @@ export function GoogleMap({
   const mapRef = useRef<MapView>(null);
   const lastLocationRef = useRef<Coordinates | null>(null);
   const followLocationRef = useRef(destination === null);
+  /** Set below to the navigation's update; called on every GPS fix. */
+  const navUpdateRef = useRef<(here: {latitude: number; longitude: number}) => NavInfo | null>(() => null);
 
 
   const toastOpacity =
@@ -163,16 +167,66 @@ export function GoogleMap({
     retryLocation,
   } = useLiveLocation((next, {firstPrecise}) => {
     lastLocationRef.current = next;
+    const navInfo = navUpdateRef.current(next);
     if (followLocationRef.current && mapRef.current) {
-      // The first exact fix also zooms in, so the map opens right on me.
-      mapRef.current.animateCamera(firstPrecise ? {center: next, zoom: 16} : {center: next}, {duration: 450});
+      if (navInfo && !navInfo.arrived) {
+        // Navigating: the road ahead points up, tilted, close in.
+        mapRef.current.animateCamera({center: next, heading: navInfo.bearing, pitch: 45, zoom: 17.5}, {duration: 800});
+      } else {
+        // The first exact fix also zooms in, so the map opens right on me.
+        mapRef.current.animateCamera(firstPrecise ? {center: next, zoom: 16} : {center: next}, {duration: 450});
+      }
     }
   });
+
+  // In-app navigation (V4): „Start” keeps you in the app; no voice.
+  const routesKey = async () => {
+    // A dedicated Routes key (EXPO_PUBLIC_ROUTES_API_KEY in .env.local) wins; otherwise the Maps key.
+    const key = process.env.EXPO_PUBLIC_ROUTES_API_KEY || (await PlacesModule?.getApiKey?.());
+    if (!key) throw new Error('Cheia Google Maps lipsește.');
+    return key as string;
+  };
+  const destinationRef = useRef(destination);
+  destinationRef.current = destination;
+  const navigation = useNavigation({
+    reroute: async from => {
+      const target = destinationRef.current;
+      if (!target) throw new Error('Fără destinație.');
+      const fresh = await fetchRoute(from, target, await routesKey());
+      setRoute(fresh);
+      return fresh;
+    },
+    onArrive: () => {
+      const name = destinationRef.current?.name;
+      toast(name ? `Ai ajuns la ${name}` : 'Ai ajuns la destinație', {icon: 'flag-checkered', color: FEATURE.stats});
+      setRoute(null);
+      flatCamera();
+    },
+  });
+  navUpdateRef.current = navigation.update;
+  const navigating = navigation.active;
+
+  /** Back from the tilted navigation view to the normal map. */
+  const flatCamera = () => {
+    const here = lastLocationRef.current;
+    mapRef.current?.animateCamera({...(here ? {center: here} : {}), heading: 0, pitch: 0, zoom: 16}, {duration: 500});
+  };
+
+  // The destination was cleared (or changed) while navigating: stop.
+  useEffect(() => {
+    if (navigation.active && destination === null) navigation.stop();
+  }, [destination, navigation]);
+
+  const stopNavigation = () => {
+    navigation.stop();
+    followLocationRef.current = true;
+    flatCamera();
+  };
 
   // Back in the app (from another app or the lock screen): straight to where I am now,
   // unless I'm looking at a place or a route.
   const busyRef = useRef(false);
-  busyRef.current = destination !== null || route !== null;
+  busyRef.current = destination !== null || route !== null || navigating;
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'active' || busyRef.current || !lastLocationRef.current) return;
@@ -320,6 +374,8 @@ export function GoogleMap({
     next: Destination,
   ) => {
     followLocationRef.current = false;
+    // A new place ends the current in-app navigation.
+    if (navigation.active) navigation.stop();
 
     onDestinationChange(next);
     setPreviewAlarm(null);
@@ -431,13 +487,7 @@ export function GoogleMap({
     setRouteLoading(true);
 
     try {
-      // A dedicated Routes key (EXPO_PUBLIC_ROUTES_API_KEY in .env.local) wins; otherwise the Maps key.
-      const apiKey =
-        process.env.EXPO_PUBLIC_ROUTES_API_KEY ||
-        (await PlacesModule?.getApiKey?.());
-      if (!apiKey) {
-        throw new Error('Cheia Google Maps lipsește.');
-      }
+      const apiKey = await routesKey();
 
       const routeData = await fetchRoute(
         lastLocationRef.current,
@@ -466,8 +516,8 @@ export function GoogleMap({
     }
   };
 
-  // Step 2: user confirms the previewed route and navigation starts
-  // in Google Maps. The destination is also stored in history.
+  // Step 2: „Start” navigates in the app along the previewed route.
+  // The destination is also stored in history.
   const handleStartNavigation = async () => {
     if (!destination || !lastLocationRef.current) {
       return;
@@ -475,13 +525,17 @@ export function GoogleMap({
 
     try {
       const uid = auth.currentUser?.uid;
-      // Tell first: the trip continues in Google Maps, outside this app.
-      toast('Se deschide Google Maps pentru navigare…', {icon: 'google-maps', color: FEATURE.route});
-      await new Promise<void>(done => setTimeout(() => done(), 900));
-      await openDirections(lastLocationRef.current, {
-        latitude: destination.latitude,
-        longitude: destination.longitude,
-      });
+      if (!route || !navigation.start(route, lastLocationRef.current)) {
+        toast('Calculează întâi traseul.', {icon: 'map-marker-path', color: FEATURE.alarms});
+        return;
+      }
+      setDetailsVisible(false);
+      followLocationRef.current = true;
+      const info = navUpdateRef.current(lastLocationRef.current);
+      mapRef.current?.animateCamera(
+        {center: lastLocationRef.current, heading: info?.bearing ?? 0, pitch: 45, zoom: 17.5},
+        {duration: 700},
+      );
 
       trips.recordTrip(
         destination.name,
@@ -496,7 +550,7 @@ export function GoogleMap({
       }
     } catch (error) {
       console.warn('Navigation error:', error);
-      toast('Nu am putut deschide Google Maps. E instalat?', {icon: 'alert-circle', color: FEATURE.sos});
+      toast('Nu am putut porni navigarea.', {icon: 'alert-circle', color: FEATURE.sos});
     }
   };
 
@@ -544,7 +598,7 @@ export function GoogleMap({
     Math.max(insets.bottom, 12) + 12;
 
   // The menu ball sits above whatever card is at the bottom (destination, route).
-  const ballBottom = bottom + (destination ? (route ? 150 : 86) : 8);
+  const ballBottom = bottom + (navigating ? 84 : destination ? (route ? 150 : 86) : 8);
 
   // Shortcuts under the search bar: home first, then the car, then other favorites.
   const homeFavorite = favorites.find(item => /^acas/i.test(item.name.trim()));
@@ -683,13 +737,15 @@ export function GoogleMap({
           />
         )}
 
-        {route && route.coordinates.length > 1 && (
+        {navigating && navigation.info && navigation.info.ahead.length > 1 ? (
+          <Polyline coordinates={navigation.info.ahead} strokeColor="#3B82F6" strokeWidth={8} zIndex={3} />
+        ) : route && route.coordinates.length > 1 ? (
           <Polyline
             coordinates={route.coordinates}
             strokeColor="#3B82F6"
             strokeWidth={5}
           />
-        )}
+        ) : null}
 
         {destination !== null && (
           <Marker
@@ -767,6 +823,7 @@ export function GoogleMap({
         style={[
           styles.topRow,
           {top},
+          navigating && styles.hidden,
         ]}>
 
         <View style={styles.searchArea}>
@@ -799,7 +856,7 @@ export function GoogleMap({
         </TouchableOpacity>
       </View>
 
-      {shortcuts.length > 0 && (
+      {shortcuts.length > 0 && !navigating && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -936,7 +993,7 @@ export function GoogleMap({
         <Text style={styles.sosFloatingText}>SOS</Text>
       </TouchableOpacity>
 
-      {route && (
+      {route && !navigating && (
         <View style={[styles.routeBadge, dyn.chrome, {bottom: bottom + 95}]}>
           <Text style={[styles.routeBadgeText, dyn.text]}>
             {(route.distanceMeters / 1000).toFixed(1)} km · {Math.round(route.durationSeconds / 60)} min
@@ -944,8 +1001,8 @@ export function GoogleMap({
           <TouchableOpacity
             onPress={handleStartNavigation}
             style={styles.routeStartButton}
-            accessibilityLabel="Start: navigarea continuă în Google Maps">
-            <MaterialCommunityIcons name="google-maps" size={15} color="#FFFFFF" />
+            accessibilityLabel="Pornește navigarea">
+            <MaterialCommunityIcons name="navigation" size={15} color="#FFFFFF" />
             <Text style={styles.routeBadgeText}>Start</Text>
           </TouchableOpacity>
           <TouchableOpacity onPress={() => setRoute(null)}>
@@ -954,7 +1011,7 @@ export function GoogleMap({
         </View>
       )}
 
-      {destination !== null && (
+      {destination !== null && !navigating && (
         <View
           style={[
             styles.destinationCard,
@@ -1020,7 +1077,7 @@ export function GoogleMap({
         </View>
       )}
 
-      {destination !== null && (
+      {destination !== null && !navigating && (
         <LocationDetails
           name={destination.name}
           latitude={destination.latitude}
@@ -1034,7 +1091,29 @@ export function GoogleMap({
         />
       )}
 
+      {navigating && (
+        <NavigationOverlay
+          info={navigation.info}
+          destinationName={destination?.name ?? ''}
+          rerouting={navigation.rerouting}
+          top={top}
+          bottom={Math.max(insets.bottom, 12)}
+          onStop={stopNavigation}
+          onRecenter={() => {
+            followLocationRef.current = true;
+            const here = lastLocationRef.current;
+            if (here) {
+              mapRef.current?.animateCamera(
+                {center: here, heading: navigation.info?.bearing ?? 0, pitch: 45, zoom: 17.5},
+                {duration: 500},
+              );
+            }
+          }}
+        />
+      )}
+
       <RadialMenu
+        hidden={navigating}
         bottom={ballBottom}
         badge={liveSharing.requestCount > 0 || liveSharing.sharing}
         items={[
@@ -1250,6 +1329,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 14,
     backgroundColor: '#FFFFFF',
   },
+
+  hidden: {display: 'none'},
 
   gpsToast: {
     position: 'absolute',

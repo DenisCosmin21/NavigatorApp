@@ -1,9 +1,19 @@
 import { LatLng } from './locationService';
 
+/** One turn of the route: what to do at `start` (e.g. "Virează la stânga pe Bd. Unirii"). */
+export interface RouteStep {
+  instruction: string;
+  maneuver: string;
+  distanceMeters: number;
+  start: LatLng;
+}
+
 export interface RouteData {
   coordinates: LatLng[];
   distanceMeters: number;
   durationSeconds: number;
+  /** Turn-by-turn steps, in Romanian; empty if the API sent none. */
+  steps?: RouteStep[];
 }
 
 /** Codifică puncte de coordonate în string polyline compact (format Google) */
@@ -95,7 +105,8 @@ export async function fetchRoute(
       'X-Goog-Api-Key': apiKey,
       // FieldMask-ul este obligatoriu pentru Routes API; fără el cererea e respinsă
       'X-Goog-FieldMask':
-        'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline',
+        'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,' +
+        'routes.legs.steps.distanceMeters,routes.legs.steps.startLocation,routes.legs.steps.navigationInstruction',
     },
     body: JSON.stringify({
       origin: {
@@ -115,6 +126,8 @@ export async function fetchRoute(
         },
       },
       travelMode,
+      languageCode: 'ro-RO',
+      units: 'METRIC',
     }),
   });
 
@@ -137,5 +150,29 @@ export async function fetchRoute(
     coordinates: decodePolyline(route.polyline.encodedPolyline),
     distanceMeters: route.distanceMeters || 0,
     durationSeconds,
+    steps: parseSteps(route.legs),
   };
+}
+
+type ApiStep = {
+  distanceMeters?: number;
+  startLocation?: {latLng?: {latitude?: number; longitude?: number}};
+  navigationInstruction?: {maneuver?: string; instructions?: string};
+};
+
+export function parseSteps(legs: {steps?: ApiStep[]}[] | undefined): RouteStep[] {
+  const out: RouteStep[] = [];
+  for (const leg of legs ?? []) {
+    for (const step of leg.steps ?? []) {
+      const at = step.startLocation?.latLng;
+      if (typeof at?.latitude !== 'number' || typeof at?.longitude !== 'number') continue;
+      out.push({
+        instruction: (step.navigationInstruction?.instructions ?? '').replace(/\s+/g, ' ').trim(),
+        maneuver: step.navigationInstruction?.maneuver ?? '',
+        distanceMeters: step.distanceMeters ?? 0,
+        start: {latitude: at.latitude, longitude: at.longitude},
+      });
+    }
+  }
+  return out;
 }

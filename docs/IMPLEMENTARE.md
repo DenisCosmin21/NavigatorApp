@@ -29,7 +29,7 @@ Versiunea finală, din 14 decembrie 2026. Codul e pe branch-ul `v4`, iar APK-ul 
 | Locația ta (punctul albastru) | `components/map/useLiveLocation.ts`, `services/locationService.tsx` | GPS la 1–2 s; pozițiile imprecise care vin imediat după una precisă sunt ignorate |
 | Centrare pe tine la pornire și la revenire | `GoogleMap.tsx` (AppState) | La deschiderea aplicației și la fiecare revenire în ea |
 | Căutare destinație | `components/search/`, `services/placesService.tsx`, `android/.../PlacesModule.kt` | Când scrii în bara de sus |
-| Traseu + Start în Google Maps | `services/directionsService.tsx`, `services/navigationService.ts` | „Traseu”, apoi „Start” |
+| Traseu + navigare în aplicație | `services/directionsService.tsx` (traseu + pași în română), `components/map/navMath.ts`, `components/map/useNavigation.ts`, `components/NavigationOverlay.tsx`, `ScreenModule.kt` (ecran aprins) | „Vezi traseul”, apoi „Start” |
 | Busolă, viteză | `components/map/useMotionSensors.ts` | Viteza apare de la 2 km/h |
 | Tema luminoasă / întunecată | `components/theme.ts`, `components/map/darkMapStyle.ts` | Urmează setarea telefonului |
 

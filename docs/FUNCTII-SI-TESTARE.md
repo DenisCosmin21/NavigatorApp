@@ -30,7 +30,7 @@ APK: `NavigatorApp-V4-release.apk`. Instalează-l pe telefon și permite locați
 | Funcție | Unde o găsești | Cum testezi |
 |---|---|---|
 | Locația ta exactă | Se deschide direct pe tine | Deschide aplicația: harta pornește pe punctul albastru. Ieși din aplicație, mergi puțin, revino: harta te urmează. |
-| Căutare + traseu | Bara de sus | Caută o adresă → **Vezi traseul** → apare linia albastră și „km · min” → **Start** → mesajul „Se deschide Google Maps…”, apoi pornește Google Maps. |
+| Căutare + traseu | Bara de sus | Caută o adresă → **Vezi traseul** → apare linia albastră și „km · min” → **Start** → navigarea pornește în aplicație: sus următorul viraj („100 m · Virează la dreapta pe …”), jos minute, km, ora sosirii și **Oprește**. Pe emulator: `adb emu geo fix <lng> <lat>` pe traseu. Ieși de pe traseu → „Recalculez traseul…”; la destinație → „Ai ajuns”. Fără voce, fără Google Maps. |
 | Alege un loc pe hartă | Atinge oriunde pe hartă | Apare fișa locului, cu traseu și favorite. |
 | Temă luminoasă / întunecată | Automat | Schimbă modul întunecat din setările telefonului; aplicația și harta se schimbă. |
 | Prezentarea de start | Funcții → Prezentarea | Se reiau cele 4 ecrane de început. |

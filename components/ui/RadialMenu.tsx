@@ -30,7 +30,7 @@ function spot(index: number, count: number) {
   return {x: Math.cos(angle) * RINGS[ring], y: Math.sin(angle) * RINGS[ring]};
 }
 
-export function RadialMenu({items, bottom, badge}: {items: MenuItem[]; bottom: number; badge?: boolean}) {
+export function RadialMenu({items, bottom, badge, hidden}: {items: MenuItem[]; bottom: number; badge?: boolean; hidden?: boolean}) {
   const t = useTheme();
   const [open, setOpen] = useState(false);
   const spin = useRef(new Animated.Value(0)).current;
@@ -84,6 +84,9 @@ export function RadialMenu({items, bottom, badge}: {items: MenuItem[]; bottom: n
     setOpen(false);
     item.onPress();
   };
+
+  // Hidden while navigating (hooks above still run, so the menu keeps its state).
+  if (hidden) return null;
 
   return (
     <>
