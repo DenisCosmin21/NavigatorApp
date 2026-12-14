@@ -11,6 +11,7 @@ import {
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {GoogleMap} from './components/GoogleMap';
 import {AuthScreen} from './components/auth/AuthScreen';
+import {Onboarding, useOnboarding} from './components/Onboarding';
 import {auth, saveProfile} from './services/firebase';
 import {onAuthStateChanged} from 'firebase/auth';
 import type {Destination} from './components/search/DestinationSearch';
@@ -29,6 +30,7 @@ function App() {
   const [showAuth, setShowAuth] = useState(false);
   const [destination, setDestination] = useState<Destination | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const onboarding = useOnboarding();
 
   const splashFade = useRef(new Animated.Value(1)).current;
   const logoScale = useRef(new Animated.Value(0.7)).current;
@@ -108,7 +110,9 @@ function App() {
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
       <View style={styles.root}>
-        {uid === undefined ? null : showAuth ? (
+        {uid === undefined || onboarding.show === null ? null : onboarding.show ? (
+          <Onboarding onDone={onboarding.finish} />
+        ) : showAuth ? (
           <AuthScreen
             onBack={() => setShowAuth(false)}
             onSelectDestination={selected => {

@@ -95,3 +95,8 @@ android/app/.cxx/
 
 # Firebase Android config (push notifications)
 android/app/google-services.json
+
+# V3 notification server (Cloudflare Worker)
+worker/.wrangler/
+worker/node_modules/
+**/service-account*.json

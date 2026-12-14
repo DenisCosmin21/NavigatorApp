@@ -22,7 +22,10 @@ import {usePlaceSearch} from './map/usePlaceSearch';
 import {useFavoriteLocations} from './map/useFavoriteLocations';
 import {useLiveSharing} from './map/useLiveSharing';
 import {clock, LivePanel} from './social/LivePanel';
-import {SosPanel} from './social/SosPanel';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {CRASH_KEY, SosPanel, startSos} from './social/SosPanel';
+import {CrashAlert} from './social/CrashAlert';
+import {useCrashDetection} from './social/crash';
 import {parkedAgo, useParking} from './map/useParking';
 import {parsePlaceLink, widgetPlaces, type LinkedPlace} from './map/deepLink';
 import {registerPush} from '../services/push';
@@ -138,6 +141,18 @@ export function GoogleMap({
   });
 
   const liveSharing = useLiveSharing(auth.currentUser?.uid, currentLocation);
+
+  // V3: crash detection (on by default; switch in the SOS panel).
+  const [crashEnabled, setCrashEnabled] = useState(true);
+  const [crashAlert, setCrashAlert] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(CRASH_KEY).then(value => setCrashEnabled(value !== 'off')).catch(() => {});
+  }, []);
+  const changeCrashEnabled = (on: boolean) => {
+    setCrashEnabled(on);
+    AsyncStorage.setItem(CRASH_KEY, on ? 'on' : 'off').catch(() => {});
+  };
+  useCrashDetection(crashEnabled && !crashAlert, speedKmh, () => setCrashAlert(true));
 
   const navigateToFriend = (friend: FriendLocation) => {
     selectDestination({
@@ -903,6 +918,24 @@ export function GoogleMap({
           live={liveSharing}
           location={currentLocation}
           close={() => setSosVisible(false)}
+          crash={{
+            enabled: crashEnabled,
+            setEnabled: changeCrashEnabled,
+            test: () => {
+              setSosVisible(false);
+              setCrashAlert(true);
+            },
+          }}
+        />
+      )}
+
+      {crashAlert && (
+        <CrashAlert
+          onOk={() => setCrashAlert(false)}
+          onSos={() => {
+            setCrashAlert(false);
+            startSos(liveSharing, currentLocation);
+          }}
         />
       )}
 

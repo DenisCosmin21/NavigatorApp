@@ -7,6 +7,7 @@ import {NativeModules} from 'react-native';
 
 import {auth} from '../../services/firebase';
 import type {RouteData} from '../../services/directionsService';
+import {notifyServer} from '../../services/push';
 import {watchGroupLocations, watchGroups, type Group, type GroupLocation} from '../../services/groups';
 import {
   clearPosition,
@@ -249,6 +250,8 @@ export function useLiveSharing(uid: string | undefined, location: Coordinates | 
       if (linkPath) clearPosition(linkPath).catch(() => {});
       setLinkPath(null);
       lastWriteRef.current = 0;
+      // Friends (or the group) get a notification; the server waits for the first position.
+      if (uid) notifyServer(next.kind === 'group' ? {type: 'group', gid: next.groupId} : {type: 'live', sos: !!options.sos});
     },
     [uid, until, audience, linkPath],
   );

@@ -14,26 +14,52 @@ type Live = ReturnType<typeof useLiveSharing>;
 const CONTACTS_KEY = '@navigator_sos_contacts';
 const MAX_CONTACTS = 5;
 const SOS_SHARE_MS = 60 * 60 * 1000;
+export const CRASH_KEY = '@navigator_crash_detection';
+
+async function savedContacts(): Promise<string[]> {
+  const list = JSON.parse((await AsyncStorage.getItem(CONTACTS_KEY).catch(() => null)) ?? '[]');
+  return Array.isArray(list) ? list.filter(item => typeof item === 'string') : [];
+}
+
+/** SOS: friends see me live (marked SOS, and get a notification); the SMS app opens for my contacts. */
+export async function startSos(
+  live: Live,
+  location: {latitude: number; longitude: number} | null,
+  options: {smsWithoutContacts?: boolean} = {},
+) {
+  let sharing = false;
+  if (live.canShare) {
+    try {
+      await askNotificationPermission();
+      await live.start(SOS_SHARE_MS, {audience: {kind: 'friends'}, sos: true});
+      sharing = true;
+    } catch {}
+  }
+  const contacts = await savedContacts();
+  if (!contacts.length && !options.smsWithoutContacts) return;
+  const body = encodeURIComponent(sosMessage(location, sharing));
+  // The SMS app opens with the message filled in; the user presses Send.
+  Linking.openURL(`sms:${contacts.join(';')}?body=${body}`).catch(() =>
+    Alert.alert('SOS', 'Nu am putut deschide aplicația de SMS.'),
+  );
+}
 
 export function SosPanel({
   live,
   location,
   close,
+  crash,
 }: {
   live: Live;
   location: {latitude: number; longitude: number} | null;
   close: () => void;
+  crash: {enabled: boolean; setEnabled: (on: boolean) => void; test: () => void};
 }) {
   const [contacts, setContacts] = useState<string[]>([]);
   const [phone, setPhone] = useState('');
 
   useEffect(() => {
-    AsyncStorage.getItem(CONTACTS_KEY)
-      .then(value => {
-        const list = JSON.parse(value ?? '[]');
-        if (Array.isArray(list)) setContacts(list.filter(item => typeof item === 'string'));
-      })
-      .catch(() => {});
+    savedContacts().then(setContacts).catch(() => {});
   }, []);
 
   const save = (next: string[]) => {
@@ -51,21 +77,7 @@ export function SosPanel({
     setPhone('');
   };
 
-  const send = async () => {
-    let sharing = false;
-    if (live.canShare) {
-      try {
-        await askNotificationPermission();
-        await live.start(SOS_SHARE_MS, {audience: {kind: 'friends'}, sos: true});
-        sharing = true;
-      } catch {}
-    }
-    const body = encodeURIComponent(sosMessage(location, sharing));
-    // The SMS app opens with the message filled in; the user presses Send.
-    Linking.openURL(`sms:${contacts.join(';')}?body=${body}`).catch(() =>
-      Alert.alert('SOS', 'Nu am putut deschide aplicația de SMS.'),
-    );
-  };
+  const send = () => startSos(live, location, {smsWithoutContacts: true});
 
   return (
     <Panel title="SOS" close={close}>
@@ -91,6 +103,17 @@ export function SosPanel({
       {!location && <Text style={ui.text}>Locația nu este încă disponibilă: mesajul pleacă fără link.</Text>}
       <Text style={ui.text}>În caz de pericol imediat, sună la 112.</Text>
       <Btn label="Sună la 112" press={() => Linking.openURL('tel:112').catch(() => {})} />
+
+      <Text style={ui.head}>Detectare accident</Text>
+      <Text style={ui.text}>
+        La un impact puternic în mers, telefonul vibrează și întreabă „Ești bine?”. Fără răspuns în 30 de secunde, pornește SOS singur.
+      </Text>
+      <Btn
+        label={crash.enabled ? 'Pornită · apasă ca să o oprești' : 'Oprită · apasă ca să o pornești'}
+        primary={crash.enabled}
+        press={() => crash.setEnabled(!crash.enabled)}
+      />
+      <Btn label="Testează (simulează un impact)" press={crash.test} />
 
       <Text style={ui.head}>Contacte de urgență</Text>
       {contacts.map(item => (

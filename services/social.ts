@@ -11,6 +11,7 @@ import {
 } from 'firebase/database';
 
 import {db} from './firebase';
+import {notifyServer} from './push';
 
 export type Person = {uid: string; username: string; displayName: string};
 export type FriendLocation = Person & {
@@ -111,6 +112,7 @@ export async function sendFriendRequest(myUid: string, rawUsername: string): Pro
       [`requests/${person.uid}/${myUid}`]: {createdAt: serverTimestamp()},
       [`sent/${myUid}/${person.uid}`]: true,
     });
+    notifyServer({type: 'request', to: person.uid});
     return 'sent';
   } catch {
     return 'error';

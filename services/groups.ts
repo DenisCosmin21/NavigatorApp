@@ -5,6 +5,7 @@
 import {onValue, push, ref, serverTimestamp, update} from 'firebase/database';
 
 import {db} from './firebase';
+import {notifyServer} from './push';
 import {getPerson, type FriendLocation, type Person} from './social';
 
 export type Group = {id: string; name: string; owner: string; members: Person[]};
@@ -29,6 +30,7 @@ export async function createGroup(ownerUid: string, rawName: string, memberUids:
   };
   for (const uid of all) changes[`myGroups/${uid}/${id}`] = true;
   await update(ref(db), changes);
+  notifyServer({type: 'added', gid: id});
   return id;
 }
 
